@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ctypes
-import ctypes.wintypes as wintypes
 import os
 import re
 import time
@@ -10,6 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus, urlparse
+
+if os.name == "nt":
+    import ctypes.wintypes as wintypes
 
 # =========================================================================
 # Pure, GUI-Independent Helpers (100% Unit-Testable)

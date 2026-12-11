@@ -98,7 +98,7 @@
             <button type="button" class="btn btn-sm" id="btn-lan-goto-drop">${Icons.svg("share2", "svg-ic-sm")} Share&Drop</button>
           `,
           helpHtml:
-            "<div><strong>무설정 자동 연결</strong>: 같은 이더넷·로컬 망에서는 인터넷이 없어도 주변 PC를 1~2초 내 자동 발견해 하나의 공용 허브로 자동 합류합니다. 인터넷(GitHub Pages/온라인) 환경에서는 별도 설정 변경 없이 기본 클라우드 서버(<code>good-etc-hub.onrender.com</code>)로 자동 연결되며, 연결된 허브는 Share&Drop과 게임 아케이드 전체에 자동 공유됩니다.</div>",
+            "<div><strong>무설정 자동 연결</strong>: 같은 이더넷·로컬 망에서는 인터넷이 없어도 주변 PC를 1~2초 내 자동 발견해 하나의 공용 허브로 자동 합류합니다. 인터넷(GitHub Pages/온라인) 환경에서는 별도 설정 변경 없이 기본 클라우드 서버(<code>probe.onrender.com</code>)로 자동 연결되며, 연결된 허브는 Share&Drop과 게임 아케이드 전체에 자동 공유됩니다.</div>",
         })}
 
         <!-- Beginner-Friendly Hero Auto-Connect Status Card -->
@@ -190,7 +190,7 @@
               </div>
               <div>
                 <label class="setting-label"><span>호스트 IP 또는 클라우드 도메인</span></label>
-                <input id="lan-host" class="field is-mono" value="${App.escapeHtml(initHost)}" placeholder="${env.needsWss ? "good-etc-hub.onrender.com" : "예: 192.168.0.14 또는 good-etc-hub.onrender.com"}" />
+                <input id="lan-host" class="field is-mono" value="${App.escapeHtml(initHost)}" placeholder="${env.needsWss ? "probe.onrender.com" : "예: 192.168.0.14 또는 probe.onrender.com"}" />
               </div>
             </div>
             <div class="form-grid-2">

@@ -54,30 +54,31 @@ class GameServerModularTest(unittest.TestCase):
         self.assertIsInstance(server.ensure_defense_room("room1"), DefenseRoom)
         self.assertIsInstance(server.ensure_party_room("room1", "kart"), PartyRoom)
 
+        class _DummyWriter:
+            def __init__(self, peer: tuple[str, int]) -> None:
+                self._peer = peer
+
+            def get_extra_info(self, name: str):
+                return self._peer if name == "peername" else None
+
         # Loopback + localhost Origin/Host security check
-        ok_local, status_local, _ = ArenaServer._is_authorized_local_api_request(
-            "POST",
+        ok_local = ArenaServer._is_authorized_local_api_request(
+            _DummyWriter(("127.0.0.1", 54321)),  # type: ignore[arg-type]
             {"host": "127.0.0.1:7000", "origin": "http://127.0.0.1:7000", "content-type": "application/json"},
-            ("127.0.0.1", 54321),
         )
         self.assertTrue(ok_local)
-        self.assertEqual(status_local, "200 OK")
 
-        ok_lan, status_lan, _ = ArenaServer._is_authorized_local_api_request(
-            "GET",
+        ok_lan = ArenaServer._is_authorized_local_api_request(
+            _DummyWriter(("192.168.0.55", 54321)),  # type: ignore[arg-type]
             {"host": "192.168.0.10:7000"},
-            ("192.168.0.55", 54321),
         )
         self.assertFalse(ok_lan)
-        self.assertEqual(status_lan, "403 Forbidden")
 
-        ok_evil_origin, status_evil, _ = ArenaServer._is_authorized_local_api_request(
-            "POST",
+        ok_evil_origin = ArenaServer._is_authorized_local_api_request(
+            _DummyWriter(("127.0.0.1", 54321)),  # type: ignore[arg-type]
             {"host": "127.0.0.1:7000", "origin": "https://evil.example", "content-type": "application/json"},
-            ("127.0.0.1", 54321),
         )
         self.assertFalse(ok_evil_origin)
-        self.assertEqual(status_evil, "403 Forbidden")
 
     def test_atomic_write_and_backup_recovery_for_saves_and_storage(self) -> None:
         server = ArenaServer()

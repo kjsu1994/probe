@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import ctypes
-import ctypes.wintypes as wintypes
 import json
 import os
 import time
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
+
+if os.name == "nt":
+    import ctypes.wintypes as wintypes
 
 try:
     from pylauncher.browser.navigation_adblock import _default_profile_dir, _extract_host
@@ -19,8 +21,11 @@ except ImportError:
 # Windows DPAPI Encrypted Local Password Vault (0 MB idle overhead)
 # =========================================================================
 
-class _DATA_BLOB(ctypes.Structure):
-    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+if os.name == "nt":
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+else:
+    _DATA_BLOB = None  # type: ignore
 
 
 def dpapi_encrypt(plaintext: bytes) -> bytes:

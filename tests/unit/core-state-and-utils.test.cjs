@@ -143,7 +143,7 @@ test("screensaver preferences default to low quality and persist updates", () =>
 
 test("default cloud hub host falls back to official Render hub and supports overrides", () => {
   const { App } = loadStateSandbox();
-  assert.equal(App.getCloudHubHost(), "good-etc-hub.onrender.com");
+  assert.equal(App.getCloudHubHost(), "probe.onrender.com");
   App.setCloudHubHost("https://custom-hub.example.com/");
   assert.equal(App.getCloudHubHost(), "custom-hub.example.com");
 });

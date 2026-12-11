@@ -493,6 +493,20 @@ class HttpStorageApiMixin:
         parsed = urlparse(request_path)
         path = unquote(parsed.path)
         if path == "/health":
+            cors_headers = [
+                "Access-Control-Allow-Origin: *",
+                "Access-Control-Allow-Methods: GET, HEAD, OPTIONS",
+                "Access-Control-Allow-Headers: Content-Type, Accept",
+            ]
+            if method.upper() == "OPTIONS":
+                await self.write_response(
+                    writer,
+                    204,
+                    b"",
+                    "text/plain",
+                    extra_headers=cors_headers,
+                )
+                return
             lan_ip = (
                 self.lan_discovery.primary_ip()
                 if self.lan_discovery
@@ -504,7 +518,7 @@ class HttpStorageApiMixin:
             payload = json.dumps(
                 {
                     "ok": True,
-                    "service": "good-etc-hub",
+                    "service": "probe",
                     "nodeId": self.node_id,
                     "hostName": self.host_name,
                     "lanIp": lan_ip,
@@ -522,7 +536,7 @@ class HttpStorageApiMixin:
                 200,
                 b"" if method.upper() == "HEAD" else payload,
                 "application/json; charset=utf-8",
-                extra_headers=["Access-Control-Allow-Origin: *"],
+                extra_headers=cors_headers,
             )
             return
         if path == "/home.html":

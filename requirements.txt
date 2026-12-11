@@ -1,0 +1,2 @@
+# Good ETC Cloud Hub / Multiplayer Game Server (game/server.py)
+# Runs on Python 3.12+ standard library only (zero external runtime pip packages required).

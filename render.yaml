@@ -1,11 +1,20 @@
 # Render.com Free Web Service Blueprint for Good ETC Online Multiplayer & Share&Drop Hub
-# Deploy once at https://dashboard.render.com/blueprints by selecting your Good_ETC repo.
+# Connected repository: https://github.com/kjsu1994/probe
 services:
   - type: web
-    name: good-etc-hub
+    name: probe
     runtime: python
     plan: free
-    buildCommand: ""
+    buildCommand: pip install -r requirements.txt && python -m py_compile game/server.py game/backend/*.py
     startCommand: python game/server.py --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: PYTHONDONTWRITEBYTECODE
+        value: "1"
+      - key: DISABLE_LAN_DISCOVERY
+        value: "1"
