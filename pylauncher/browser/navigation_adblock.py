@@ -520,20 +520,47 @@ def get_process_tree_ram_bytes() -> int:
         return 0
 
 
+def _rgb_to_colorref(r: int, g: int, b: int) -> int:
+    return ((int(b) & 0xFF) << 16) | ((int(g) & 0xFF) << 8) | (int(r) & 0xFF)
+
+
 def _apply_windows_dark_titlebar(hwnd: int, dark: bool) -> None:
     if os.name != "nt" or not hwnd:
         return
     try:
         dwmapi = ctypes.windll.dwmapi
+        hwnd_w = wintypes.HWND(hwnd)
         val = ctypes.c_int(1 if dark else 0)
         # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win10 2004+ / Win11)
         res = dwmapi.DwmSetWindowAttribute(
-            wintypes.HWND(hwnd), 20, ctypes.byref(val), ctypes.sizeof(val)
+            hwnd_w, 20, ctypes.byref(val), ctypes.sizeof(val)
         )
         if res != 0:
             dwmapi.DwmSetWindowAttribute(
-                wintypes.HWND(hwnd), 19, ctypes.byref(val), ctypes.sizeof(val)
+                hwnd_w, 19, ctypes.byref(val), ctypes.sizeof(val)
             )
+
+        # Win11+ (Build 22000+): Set distinct slate-navy caption bar & crisp outer resize border
+        # so the titlebar (- □ ✕ line) never disappears into black wallpapers or lower panels.
+        if dark:
+            border_ref = ctypes.c_uint32(_rgb_to_colorref(76, 110, 168))   # #4C6EA8 luminous steel-blue border
+            caption_ref = ctypes.c_uint32(_rgb_to_colorref(26, 40, 70))    # #1A2846 distinct slate-indigo titlebar
+            text_ref = ctypes.c_uint32(_rgb_to_colorref(241, 245, 249))    # #F1F5F9 crisp title text
+        else:
+            border_ref = ctypes.c_uint32(_rgb_to_colorref(148, 163, 184))  # #94A3B8 clean slate border
+            caption_ref = ctypes.c_uint32(_rgb_to_colorref(220, 229, 242)) # #DCE5F2 soft distinct titlebar
+            text_ref = ctypes.c_uint32(_rgb_to_colorref(15, 23, 42))       # #0F172A dark text
+
+        # DWMWA_BORDER_COLOR = 34, DWMWA_CAPTION_COLOR = 35, DWMWA_TEXT_COLOR = 36
+        dwmapi.DwmSetWindowAttribute(
+            hwnd_w, 34, ctypes.byref(border_ref), ctypes.sizeof(border_ref)
+        )
+        dwmapi.DwmSetWindowAttribute(
+            hwnd_w, 35, ctypes.byref(caption_ref), ctypes.sizeof(caption_ref)
+        )
+        dwmapi.DwmSetWindowAttribute(
+            hwnd_w, 36, ctypes.byref(text_ref), ctypes.sizeof(text_ref)
+        )
     except Exception:
         pass
 
@@ -569,14 +596,15 @@ def _default_downloads_dir() -> Path:
 
 THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
     "dark": {
-        "strip_bg": (11, 18, 34),
-        "nav_bg": (17, 26, 46),
-        "tab_active": (24, 38, 66),
-        "tab_hover": (20, 31, 54),
-        "tab_idle": (11, 18, 34),
-        "border": (38, 52, 82),
+        "strip_bg": (12, 19, 36),
+        "nav_bg": (19, 29, 52),
+        "tab_active": (28, 44, 76),
+        "tab_hover": (22, 35, 60),
+        "tab_idle": (12, 19, 36),
+        "border": (52, 72, 112),
+        "top_edge": (76, 110, 168),
         "omni_bg": (11, 18, 34),
-        "omni_border": (44, 60, 92),
+        "omni_border": (54, 74, 114),
         "text": (241, 245, 249),
         "text_muted": (148, 163, 184),
         "text_sleep": (100, 116, 139),
@@ -584,7 +612,7 @@ THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
         "accent_soft": (18, 58, 52),
         "incognito": (167, 139, 250),
         "danger": (239, 68, 68),
-        "btn_hover": (30, 44, 74),
+        "btn_hover": (32, 48, 80),
         "toast_bg": (15, 23, 42),
     },
     "light": {
@@ -593,7 +621,8 @@ THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
         "tab_active": (255, 255, 255),
         "tab_hover": (240, 245, 252),
         "tab_idle": (232, 238, 248),
-        "border": (209, 219, 234),
+        "border": (198, 210, 228),
+        "top_edge": (158, 176, 204),
         "omni_bg": (255, 255, 255),
         "omni_border": (203, 213, 225),
         "text": (15, 23, 42),
@@ -647,3 +676,6 @@ class BrowserTab:
     dev_ws_seq: int = 0
     dev_ws_connections: dict[str, dict[str, Any]] = field(default_factory=dict)
     dev_ws_frames: list[dict[str, Any]] = field(default_factory=list)
+    user_blank_omnibox: bool = False
+    omni_draft: str | None = None
+    focus_webview_on_ready: bool = False

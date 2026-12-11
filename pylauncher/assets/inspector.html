@@ -785,6 +785,219 @@
   .ws-sent { background: var(--sky-soft); color: var(--sky); }
   .ws-recv { background: var(--accent-soft); color: var(--accent); }
   .ws-error { background: var(--rose-soft); color: var(--rose); }
+  .req-pin-badge {
+    font: 800 9.5px/1 var(--mono);
+    padding: 2px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .req-pin-a { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky); }
+  .req-pin-b { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber); }
+  .diff-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    margin-bottom: 12px;
+  }
+  .diff-sel-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .diff-sel-row select {
+    flex: 1;
+    min-width: 200px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    font: 500 11.5px var(--mono);
+    outline: none;
+  }
+  .diff-status-tag {
+    display: inline-block;
+    font: 700 10px/1 var(--mono);
+    padding: 3px 6px;
+    border-radius: 5px;
+  }
+  .diff-tag-same { background: var(--surface-2); color: var(--text-dim); }
+  .diff-tag-added { background: var(--accent-soft); color: var(--accent); }
+  .diff-tag-removed { background: var(--rose-soft); color: var(--rose); }
+  .diff-tag-changed { background: var(--amber-soft); color: var(--amber); }
+  .diff-side-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .diff-line-add { background: rgba(16, 185, 129, 0.14); color: var(--accent); display: block; padding: 1px 6px; border-left: 2px solid var(--accent); }
+  .diff-line-del { background: rgba(251, 113, 133, 0.14); color: var(--rose); display: block; padding: 1px 6px; border-left: 2px solid var(--rose); }
+  .diff-line-ctx { color: var(--text-dim); display: block; padding: 1px 6px; border-left: 2px solid transparent; }
+  .req-diff-quick {
+    opacity: 0;
+    pointer-events: none;
+    font: 700 10px/1 var(--sans);
+    padding: 3px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--sky);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease;
+  }
+  .req-row:hover .req-diff-quick,
+  .req-row.selected .req-diff-quick {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .req-diff-quick:hover {
+    background: var(--sky-soft);
+    border-color: var(--sky);
+    transform: translateY(-0.5px);
+  }
+  .req-diff-quick.is-compare {
+    color: var(--amber);
+    border-color: rgba(245, 158, 11, 0.45);
+    background: var(--amber-soft);
+  }
+  .export-menu-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .export-popover {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 268px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
+    z-index: 80;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .export-popover.open { display: flex; }
+  .export-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .export-item:hover { background: var(--surface-2); }
+  .export-item-title { font: 700 12px/1.2 var(--sans); display: flex; align-items: center; gap: 6px; width: 100%; }
+  .export-item-desc { font: 400 10.5px/1.3 var(--sans); color: var(--text-muted); }
+  .diff-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 10px;
+    align-items: stretch;
+    margin-bottom: 12px;
+  }
+  .diff-hero-card {
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--surface);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    overflow: hidden;
+  }
+  .diff-hero-card.is-a { border-top: 2px solid var(--sky); }
+  .diff-hero-card.is-b { border-top: 2px solid var(--amber); }
+  .diff-hero-swap {
+    align-self: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.16s ease, border-color 0.16s ease;
+  }
+  .diff-hero-swap:hover { border-color: var(--accent); transform: rotate(180deg); }
+  .diff-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .diff-chip-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .diff-sec-chip {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-dim);
+    font: 600 11px var(--sans);
+    cursor: pointer;
+  }
+  .diff-sec-chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .body-mini-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .body-mini-bar input {
+    height: 28px;
+    min-width: 210px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font: 11.5px var(--sans);
+    outline: none;
+  }
+  .body-mini-bar input:focus { border-color: var(--accent); }
+  .kbd-hint {
+    font: 600 10px/1 var(--mono);
+    padding: 2px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
   .ws-preview {
     flex: 1;
     min-width: 140px;
@@ -827,18 +1040,35 @@
       <button data-mode="slow" title="응답 시간 800ms 이상 지연된 요청만 보기">느림</button>
     </div>
     <div class="search-wrap">
-      <input id="search-input" type="text" placeholder="URL · 메서드 · 동작 검색..." />
+      <input id="search-input" type="text" placeholder="URL · 메서드 · 동작 검색... (단축키 /)" />
     </div>
     <button id="btn-mask" class="pill-btn is-active" title="Cookie/Authorization 등 민감 헤더 마스킹 토글">🛡 헤더 보호 ON</button>
     <button id="btn-clear" class="pill-btn">🗑 비우기</button>
     <div class="spacer"></div>
     <input type="file" id="snap-file-input" accept=".json,.har,application/json" style="display:none;" />
     <button id="btn-import-snap" class="pill-btn" title="저장해 둔 시나리오 스냅샷(.json) 또는 표준 HAR(.har) 파일 불러오기">📂 불러오기</button>
-    <button id="btn-export-snap" class="pill-btn" title="현재 시나리오·응답·WebSocket 스냅샷을 JSON으로 저장">💾 스냅샷</button>
-    <button id="btn-export-har" class="pill-btn" title="선택된 요청을 Chrome DevTools 호환 HAR 1.2 파일로 저장">📥 HAR</button>
-    <button id="btn-export-md" class="pill-btn" title="선택된 시나리오를 Markdown API 명세서로 복사">📝 API 명세</button>
-    <button id="btn-export-mcurl" class="pill-btn" title="선택된 시나리오 전체를 멀티 cURL 스크립트로 복사">📋 멀티 cURL</button>
     <button id="btn-export-pm" class="pill-btn is-primary" title="선택된 시나리오를 동작별 폴더 구조의 Postman v2.1 JSON으로 저장">📦 Postman (<span id="sel-cnt">0</span>)</button>
+    <div class="export-menu-wrap" id="export-menu-wrap">
+      <button type="button" id="btn-export-more" class="pill-btn" title="HAR 1.2 · 시나리오 스냅샷 · API 명세 · 멀티 cURL 내보내기">📤 내보내기 ▾</button>
+      <div class="export-popover" id="export-popover">
+        <button type="button" class="export-item" id="btn-export-har">
+          <span class="export-item-title">📥 HAR 1.2 (.har) 저장</span>
+          <span class="export-item-desc">Chrome DevTools 및 웹 API Studio 호환 아카이브</span>
+        </button>
+        <button type="button" class="export-item" id="btn-export-snap">
+          <span class="export-item-title">💾 시나리오 스냅샷 (.json) 저장</span>
+          <span class="export-item-desc">동작 스텝 · 요청/응답 · WebSocket 프레임 전체 백업</span>
+        </button>
+        <button type="button" class="export-item" id="btn-export-md">
+          <span class="export-item-title">📝 Markdown API 명세서 복사</span>
+          <span class="export-item-desc">문서·위키에 바로 붙여넣을 수 있는 시나리오 명세</span>
+        </button>
+        <button type="button" class="export-item" id="btn-export-mcurl">
+          <span class="export-item-title">📋 멀티 cURL 스크립트 복사</span>
+          <span class="export-item-desc">선택한 시나리오 전체를 순차 재현하는 터미널 스크립트</span>
+        </button>
+      </div>
+    </div>
   </div>
   <div class="step-inline-bar" id="step-inline-bar">
     <span style="font:700 11.5px var(--sans);color:var(--accent);">+ 새 시나리오 스텝</span>
@@ -851,9 +1081,12 @@
     <div class="pane-left">
       <div class="pane-left-head">
         <span id="left-stats">시나리오 0스텝 · 요청 0건</span>
-        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-          <input type="checkbox" id="chk-all" checked /> 전체 선택
-        </label>
+        <span style="display:inline-flex;align-items:center;gap:8px;">
+          <span class="kbd-hint" title="방향키 ↑/↓로 요청 이동, / 키로 검색">↑↓ 이동</span>
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="chk-all" checked /> 전체 선택
+          </label>
+        </span>
       </div>
       <div class="timeline" id="timeline">
         <div class="empty-state">
@@ -871,6 +1104,7 @@
           <span class="detail-url" id="d-url">왼쪽 타임라인에서 요청을 선택하세요</span>
           <button type="button" class="url-mini-btn" id="btn-url-expand" style="display:none;" title="긴 URL 펼치기/접기">펼치기</button>
           <button type="button" class="url-mini-btn" id="btn-url-copy" style="display:none;" title="요청 URL 복사">복사</button>
+          <button type="button" class="url-mini-btn" id="btn-pin-diff" style="display:none;" title="현재 요청을 1:1 비교 기준(A)으로 고정하거나 기준과 즉시 비교합니다">⚖ 기준 고정</button>
           <span class="s-badge s-0" id="d-status">-</span>
         </div>
         <div class="detail-sub" id="d-sub">
@@ -883,6 +1117,7 @@
         <button class="d-tab" data-tab="reqbody">요청 바디</button>
         <button class="d-tab" data-tab="respbody">응답 바디</button>
         <button class="d-tab" data-tab="curl">cURL</button>
+        <button class="d-tab" data-tab="diff" id="tab-diff">⚖ 1:1 비교</button>
         <button class="d-tab" data-tab="websocket" id="tab-websocket">🔌 WebSocket</button>
         <button class="d-tab" data-tab="security" id="tab-security">🛡 보안 진단</button>
         <button class="d-tab" data-tab="discover" id="tab-discover">🧭 사이트 탐색</button>
@@ -936,6 +1171,12 @@
     crawlProgress: { running: false, stage: "", pct: 0, message: "" },
     crawlResult: null,
     selectedId: "",
+    diffBaseId: "",
+    diffTargetId: "",
+    diffOnlyChanged: true,
+    diffSection: "all",
+    diffViewMode: "split",
+    bodySearch: "",
     targetTabId: "",
     tabs: [],
     visited: new Set(),
@@ -1143,6 +1384,16 @@
           : isVisited
             ? `<span class="req-seen-dot is-visited" title="확인한 요청">✓</span>`
             : "";
+        const pinMark = r.request_id === S.diffBaseId
+          ? `<span class="req-pin-badge req-pin-a" title="1:1 비교 기준 요청 (A)">A</span>`
+          : (r.request_id === S.diffTargetId
+            ? `<span class="req-pin-badge req-pin-b" title="1:1 비교 대상 요청 (B)">B</span>`
+            : "");
+        const quickDiffLabel = !S.diffBaseId
+          ? "A 기준"
+          : (S.diffBaseId === r.request_id ? "A 해제" : "⚡ 비교");
+        const quickDiffCls = S.diffBaseId && S.diffBaseId !== r.request_id ? " is-compare" : "";
+        const quickDiffBtn = `<button type="button" class="req-diff-quick${quickDiffCls}" data-quick-diff="${esc(r.request_id)}" title="${!S.diffBaseId ? "이 요청을 1:1 비교 기준(A)으로 고정" : (S.diffBaseId === r.request_id ? "기준(A) 고정 해제" : "기준(A)과 즉시 1:1 비교 열기")}">${quickDiffLabel}</button>`;
         const ms = Number(r.elapsed_ms || 0);
         const sz = Number(r.response_bytes || 0);
         let perfBadge = "";
@@ -1158,6 +1409,8 @@
             <input type="checkbox" class="req-chk" data-req-id="${esc(r.request_id)}" ${isChk ? "checked" : ""} />
             <span class="m-badge ${methodClass(r.method)}">${esc(r.method)}</span>
             <span class="req-path" title="${esc(r.url)}">${esc(shortPath)}</span>
+            ${pinMark}
+            ${quickDiffBtn}
             ${seenMark}
             ${perfBadge}
             ${secBadge}
@@ -1592,9 +1845,486 @@
     bindWsListEvents(document.getElementById("ws-frame-list"), frames);
   }
 
+  function flattenJsonForDiff(val, prefix = "$", out = {}, limit = { count: 0, max: 240 }) {
+    if (limit.count >= limit.max) return out;
+    if (val === null || typeof val !== "object") {
+      limit.count += 1;
+      out[prefix] = JSON.stringify(val);
+      return out;
+    }
+    if (Array.isArray(val)) {
+      if (!val.length) {
+        limit.count += 1;
+        out[prefix] = "[]";
+        return out;
+      }
+      const cap = Math.min(val.length, 30);
+      for (let i = 0; i < cap; i += 1) {
+        flattenJsonForDiff(val[i], `${prefix}[${i}]`, out, limit);
+      }
+      if (val.length > cap) {
+        out[`${prefix}.length`] = String(val.length);
+      }
+      return out;
+    }
+    const keys = Object.keys(val).sort();
+    if (!keys.length) {
+      limit.count += 1;
+      out[prefix] = "{}";
+      return out;
+    }
+    for (const k of keys) {
+      if (limit.count >= limit.max) break;
+      const nextKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `${prefix}.${k}` : `${prefix}[${JSON.stringify(k)}]`;
+      flattenJsonForDiff(val[k], nextKey, out, limit);
+    }
+    return out;
+  }
+
+  function computeMapDiffRows(mapA, mapB, { caseInsensitive = false, onlyChanged = true } = {}) {
+    const normA = new Map();
+    const normB = new Map();
+    const labelMap = new Map();
+    Object.entries(mapA || {}).forEach(([k, v]) => {
+      const nk = caseInsensitive ? k.toLowerCase() : k;
+      normA.set(nk, String(v ?? ""));
+      if (!labelMap.has(nk)) labelMap.set(nk, k);
+    });
+    Object.entries(mapB || {}).forEach(([k, v]) => {
+      const nk = caseInsensitive ? k.toLowerCase() : k;
+      normB.set(nk, String(v ?? ""));
+      if (!labelMap.has(nk)) labelMap.set(nk, k);
+    });
+    const allKeys = Array.from(new Set([...normA.keys(), ...normB.keys()])).sort();
+    const rows = [];
+    let changedCount = 0;
+    for (const nk of allKeys) {
+      const hasA = normA.has(nk);
+      const hasB = normB.has(nk);
+      const valA = hasA ? normA.get(nk) : "";
+      const valB = hasB ? normB.get(nk) : "";
+      let kind = "same";
+      if (hasA && !hasB) kind = "removed";
+      else if (!hasA && hasB) kind = "added";
+      else if (valA !== valB) kind = "changed";
+      if (kind !== "same") changedCount += 1;
+      if (onlyChanged && kind === "same") continue;
+      rows.push({ key: labelMap.get(nk) || nk, kind, valA, valB });
+    }
+    return { rows, changedCount, totalKeys: allKeys.length };
+  }
+
+  function prettyBodyForDiff(raw) {
+    const txt = String(raw || "").trim();
+    if (!txt) return { text: "", json: undefined };
+    try {
+      const parsed = JSON.parse(txt);
+      return { text: JSON.stringify(parsed, null, 2), json: parsed };
+    } catch (_e) {
+      return { text: txt, json: undefined };
+    }
+  }
+
+  function renderDiffTableHtml(rows, emptyMsg) {
+    if (!rows.length) {
+      return `<div style="padding:10px 12px;color:var(--text-dim);font-size:12px;">${esc(emptyMsg)}</div>`;
+    }
+    const tagLabel = { same: "동일", added: "+ 추가", removed: "- 삭제", changed: "Δ 변경" };
+    return `
+      <table class="kv-table">
+        <thead>
+          <tr style="color:var(--text-muted);font-size:11px;">
+            <th style="text-align:left;padding:6px 8px;width:90px;">상태</th>
+            <th style="text-align:left;padding:6px 8px;width:210px;">항목 / 경로</th>
+            <th style="text-align:left;padding:6px 8px;">기준 (A)</th>
+            <th style="text-align:left;padding:6px 8px;">비교 (B)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => `
+            <tr>
+              <td><span class="diff-status-tag diff-tag-${r.kind}">${tagLabel[r.kind] || r.kind}</span></td>
+              <td class="k" style="word-break:break-all;">${esc(r.key)}</td>
+              <td><span class="kv-val-scroll">${r.kind === "added" ? '<span style="color:var(--text-muted)">(없음)</span>' : esc(r.valA)}</span></td>
+              <td><span class="kv-val-scroll">${r.kind === "removed" ? '<span style="color:var(--text-muted)">(없음)</span>' : esc(r.valB)}</span></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function buildUnifiedLineDiffHtml(textA, textB, maxLines = 180) {
+    if (textA === textB) {
+      return `<span style="color:var(--accent);">✅ 두 본문이 완전히 동일합니다 (${textA.length} chars).</span>`;
+    }
+    const linesA = textA ? textA.split(/\r?\n/) : [];
+    const linesB = textB ? textB.split(/\r?\n/) : [];
+    const out = [];
+    const cap = Math.min(Math.max(linesA.length, linesB.length), maxLines);
+    for (let i = 0; i < cap; i += 1) {
+      const a = linesA[i];
+      const b = linesB[i];
+      if (a === b) {
+        if (!S.diffOnlyChanged && a !== undefined) {
+          out.push(`<span style="color:var(--text-dim);display:block;padding:0 4px;">  ${esc(a)}</span>`);
+        }
+      } else {
+        if (a !== undefined) out.push(`<span class="diff-line-del">- [${i + 1}] ${esc(a)}</span>`);
+        if (b !== undefined) out.push(`<span class="diff-line-add">+ [${i + 1}] ${esc(b)}</span>`);
+      }
+    }
+    if (Math.max(linesA.length, linesB.length) > maxLines) {
+      out.push(`<span style="color:var(--text-muted);display:block;margin-top:4px;">... (${Math.max(linesA.length, linesB.length) - maxLines}줄 생략)</span>`);
+    }
+    return out.join("") || '<span style="color:var(--text-dim);">(표시할 줄 차이 없음)</span>';
+  }
+
+  function updatePinDiffButton() {
+    const btn = document.getElementById("btn-pin-diff");
+    if (!btn) return;
+    if (!S.selectedId) {
+      btn.style.display = "none";
+      return;
+    }
+    btn.style.display = "inline-block";
+    if (!S.diffBaseId) {
+      btn.textContent = "⚖ 기준(A) 고정";
+    } else if (S.diffBaseId === S.selectedId) {
+      btn.textContent = "⚖ 기준(A) 해제";
+    } else {
+      btn.textContent = "⚖ 기준(A)과 비교";
+    }
+  }
+
+  function buildSplitLineDiffHtml(textA, textB, maxLines = 180) {
+    if (textA === textB) {
+      return `<div class="code-box"><span style="color:var(--accent);">✅ 두 본문이 완전히 동일합니다 (${textA.length} chars).</span></div>`;
+    }
+    const linesA = textA ? textA.split(/\r?\n/) : [];
+    const linesB = textB ? textB.split(/\r?\n/) : [];
+    const leftOut = [];
+    const rightOut = [];
+    const cap = Math.min(Math.max(linesA.length, linesB.length), maxLines);
+    for (let i = 0; i < cap; i += 1) {
+      const a = linesA[i];
+      const b = linesB[i];
+      const num = String(i + 1).padStart(3, " ");
+      if (a === b) {
+        if (!S.diffOnlyChanged && a !== undefined) {
+          leftOut.push(`<span class="diff-line-ctx">${num} │ ${esc(a)}</span>`);
+          rightOut.push(`<span class="diff-line-ctx">${num} │ ${esc(b)}</span>`);
+        }
+      } else {
+        leftOut.push(a !== undefined ? `<span class="diff-line-del">${num} - ${esc(a)}</span>` : `<span class="diff-line-ctx">${num} │ </span>`);
+        rightOut.push(b !== undefined ? `<span class="diff-line-add">${num} + ${esc(b)}</span>` : `<span class="diff-line-ctx">${num} │ </span>`);
+      }
+    }
+    if (Math.max(linesA.length, linesB.length) > maxLines) {
+      const rem = Math.max(linesA.length, linesB.length) - maxLines;
+      leftOut.push(`<span class="diff-line-ctx">... (${rem}줄 생략)</span>`);
+      rightOut.push(`<span class="diff-line-ctx">... (${rem}줄 생략)</span>`);
+    }
+    return `
+      <div class="diff-side-grid">
+        <div>
+          <div style="font:700 11px var(--sans);color:var(--sky);margin-bottom:4px;">기준 (A)</div>
+          <div class="code-box" style="max-height:340px;overflow:auto;">${leftOut.join("") || '<span class="diff-line-ctx">(비어 있음)</span>'}</div>
+        </div>
+        <div>
+          <div style="font:700 11px var(--sans);color:var(--amber);margin-bottom:4px;">비교 (B)</div>
+          <div class="code-box" style="max-height:340px;overflow:auto;">${rightOut.join("") || '<span class="diff-line-ctx">(비어 있음)</span>'}</div>
+        </div>
+      </div>`;
+  }
+
+  function findAutoMatchedPeerId(baseReq, list) {
+    if (!baseReq || list.length < 2) return "";
+    let basePath = "";
+    try { basePath = new URL(baseReq.url).pathname; } catch (_e) { basePath = String(baseReq.url || "").split("?")[0]; }
+    const candidates = list.filter((r) => r.request_id !== baseReq.request_id);
+    const sameMethodAndPath = candidates.filter((r) => {
+      let p = "";
+      try { p = new URL(r.url).pathname; } catch (_e) { p = String(r.url || "").split("?")[0]; }
+      return r.method === baseReq.method && p === basePath;
+    });
+    if (sameMethodAndPath.length) return sameMethodAndPath[sameMethodAndPath.length - 1].request_id;
+    const samePath = candidates.filter((r) => {
+      let p = "";
+      try { p = new URL(r.url).pathname; } catch (_e) { p = String(r.url || "").split("?")[0]; }
+      return p === basePath;
+    });
+    if (samePath.length) return samePath[samePath.length - 1].request_id;
+    return candidates[candidates.length - 1].request_id;
+  }
+
+  function renderDiffTab() {
+    const bodyEl = document.getElementById("detail-body");
+    const list = S.requests;
+    if (list.length < 1) {
+      S.lastTabCopyText = "";
+      bodyEl.innerHTML = `
+        <div class="empty-state">
+          <div class="ic">⚖</div>
+          <div><b>비교할 API 요청이 아직 없습니다.</b></div>
+          <div>타임라인 행에 마우스를 올려 <b>[A 기준]</b> → 다른 요청의 <b>[⚡ 비교]</b>를 클릭하면 원클릭으로 비교됩니다.</div>
+        </div>`;
+      return;
+    }
+
+    if (!S.diffBaseId || !list.some((r) => r.request_id === S.diffBaseId)) {
+      S.diffBaseId = S.selectedId || list[0].request_id;
+    }
+    if (!S.diffTargetId || !list.some((r) => r.request_id === S.diffTargetId)) {
+      const baseCandidate = list.find((r) => r.request_id === S.diffBaseId) || list[0];
+      S.diffTargetId = (S.selectedId && S.selectedId !== S.diffBaseId)
+        ? S.selectedId
+        : (findAutoMatchedPeerId(baseCandidate, list) || S.diffBaseId);
+    }
+
+    const reqA = list.find((r) => r.request_id === S.diffBaseId) || list[0];
+    const reqB = list.find((r) => r.request_id === S.diffTargetId) || reqA;
+
+    const shortEndpoint = (urlStr) => {
+      try {
+        const u = new URL(urlStr);
+        return (u.pathname || "/") + (u.search ? u.search.slice(0, 34) : "");
+      } catch (_e) {
+        return String(urlStr || "");
+      }
+    };
+
+    const formatOptLabel = (r, idx) =>
+      `#${idx + 1} [${r.method}] ${statusLabel(r)} · ${shortEndpoint(r.url)} (${r.action_label || "초기 로드"})`;
+
+    const optsA = list.map((r, i) => `<option value="${esc(r.request_id)}" ${r.request_id === reqA.request_id ? "selected" : ""}>${esc(formatOptLabel(r, i))}</option>`).join("");
+    const optsB = list.map((r, i) => `<option value="${esc(r.request_id)}" ${r.request_id === reqB.request_id ? "selected" : ""}>${esc(formatOptLabel(r, i))}</option>`).join("");
+
+    const qMapA = Object.fromEntries(reqA.query_pairs || []);
+    const qMapB = Object.fromEntries(reqB.query_pairs || []);
+    const qDiff = computeMapDiffRows(qMapA, qMapB, { onlyChanged: S.diffOnlyChanged });
+    const reqHdrDiff = computeMapDiffRows(reqA.request_headers || {}, reqB.request_headers || {}, { caseInsensitive: true, onlyChanged: S.diffOnlyChanged });
+    const respHdrDiff = computeMapDiffRows(reqA.response_headers || {}, reqB.response_headers || {}, { caseInsensitive: true, onlyChanged: S.diffOnlyChanged });
+
+    const reqBodyA = prettyBodyForDiff(reqA.request_body);
+    const reqBodyB = prettyBodyForDiff(reqB.request_body);
+    const respBodyA = prettyBodyForDiff(reqA.response_body);
+    const respBodyB = prettyBodyForDiff(reqB.response_body);
+
+    let jfDiff = { rows: [], changedCount: 0, totalKeys: 0 };
+    const hasJsonBoth = respBodyA.json !== undefined && respBodyB.json !== undefined;
+    if (hasJsonBoth) {
+      jfDiff = computeMapDiffRows(
+        flattenJsonForDiff(respBodyA.json),
+        flattenJsonForDiff(respBodyB.json),
+        { onlyChanged: S.diffOnlyChanged }
+      );
+    }
+
+    const msA = Number(reqA.elapsed_ms || 0);
+    const msB = Number(reqB.elapsed_ms || 0);
+    const msDelta = Math.round((msB - msA) * 10) / 10;
+    const szA = Number(reqA.response_bytes || 0);
+    const szB = Number(reqB.response_bytes || 0);
+    const szDelta = szB - szA;
+    const totalHdrChanges = reqHdrDiff.changedCount + respHdrDiff.changedCount;
+
+    const deltaTone = msDelta <= -30 ? "diff-tag-added" : (msDelta >= 120 ? "diff-tag-removed" : "diff-tag-same");
+    const deltaText = msDelta === 0 ? "속도 동일" : (msDelta < 0 ? `${msDelta}ms 빨라짐` : `+${msDelta}ms 지연`);
+
+    const mdLines = [
+      "# Good ETC 인스펙터 1:1 요청·응답 비교 리포트",
+      "",
+      `- **기준 (A)**: \`${reqA.method} ${reqA.url}\` → HTTP ${statusLabel(reqA)} (${reqA.latency_label || "0ms"}, ${reqA.size_label || "0B"})`,
+      `- **비교 (B)**: \`${reqB.method} ${reqB.url}\` → HTTP ${statusLabel(reqB)} (${reqB.latency_label || "0ms"}, ${reqB.size_label || "0B"})`,
+      `- **변경 요약**: Query ${qDiff.changedCount}건 · 요청 헤더 ${reqHdrDiff.changedCount}건 · 응답 헤더 ${respHdrDiff.changedCount}건 · 응답 JSON 필드 ${jfDiff.changedCount}건`,
+    ];
+    S.lastTabCopyText = mdLines.join("\n");
+
+    const sec = S.diffSection || "all";
+    const showQuery = sec === "all" || sec === "query";
+    const showHeaders = sec === "all" || sec === "headers";
+    const showJson = (sec === "all" || sec === "json") && hasJsonBoth;
+    const showBody = sec === "all" || sec === "body";
+
+    const renderBodyCompare = (txtA, txtB, cap) =>
+      S.diffViewMode === "split"
+        ? buildSplitLineDiffHtml(txtA, txtB, cap)
+        : `<div class="code-box">${buildUnifiedLineDiffHtml(txtA, txtB, cap)}</div>`;
+
+    bodyEl.innerHTML = `
+      <div class="diff-hero-grid">
+        <div class="diff-hero-card is-a">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="req-pin-badge req-pin-a">기준 A</span>
+            <span class="m-badge ${methodClass(reqA.method)}">${esc(reqA.method)}</span>
+            <span class="s-badge ${statusClass(reqA.status, reqA.failed)}">${esc(statusLabel(reqA))}</span>
+            <span class="perf-pill">${esc(reqA.latency_label || `${msA}ms`)} · ${esc(reqA.size_label || `${szA}B`)}</span>
+          </div>
+          <select id="diff-sel-a" style="width:100%;height:28px;border-radius:7px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font:500 11px var(--mono);">${optsA}</select>
+          <div style="font:500 11px var(--sans);color:var(--text-muted);display:flex;justify-content:space-between;gap:6px;">
+            <span>동작: <b>${esc(reqA.action_label || "초기 로드")}</b></span>
+            <span>${esc(reqA.ts || "")}</span>
+          </div>
+        </div>
+
+        <button type="button" class="diff-hero-swap" id="btn-diff-swap" title="기준(A)과 비교(B) 맞바꾸기">⇄</button>
+
+        <div class="diff-hero-card is-b">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="req-pin-badge req-pin-b">비교 B</span>
+            <span class="m-badge ${methodClass(reqB.method)}">${esc(reqB.method)}</span>
+            <span class="s-badge ${statusClass(reqB.status, reqB.failed)}">${esc(statusLabel(reqB))}</span>
+            <span class="perf-pill">${esc(reqB.latency_label || `${msB}ms`)} · ${esc(reqB.size_label || `${szB}B`)}</span>
+            <span class="diff-status-tag ${deltaTone}">${esc(deltaText)}</span>
+            ${reqA.status !== reqB.status ? `<span class="diff-status-tag diff-tag-changed">HTTP ${esc(statusLabel(reqA))}→${esc(statusLabel(reqB))}</span>` : ""}
+          </div>
+          <select id="diff-sel-b" style="width:100%;height:28px;border-radius:7px;border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font:500 11px var(--mono);">${optsB}</select>
+          <div style="font:500 11px var(--sans);color:var(--text-muted);display:flex;justify-content:space-between;gap:6px;">
+            <span>동작: <b>${esc(reqB.action_label || "초기 로드")}</b> (${szDelta >= 0 ? "+" : ""}${szDelta}B)</span>
+            <span>${esc(reqB.ts || "")}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="diff-filter-bar">
+        <div class="diff-chip-group" id="diff-sec-chips">
+          <button type="button" class="diff-sec-chip ${sec === "all" ? "active" : ""}" data-diff-sec="all">전체 보기</button>
+          <button type="button" class="diff-sec-chip ${sec === "query" ? "active" : ""}" data-diff-sec="query">Query (${qDiff.changedCount})</button>
+          <button type="button" class="diff-sec-chip ${sec === "headers" ? "active" : ""}" data-diff-sec="headers">헤더 (${totalHdrChanges})</button>
+          ${hasJsonBoth ? `<button type="button" class="diff-sec-chip ${sec === "json" ? "active" : ""}" data-diff-sec="json">JSON 필드 (${jfDiff.changedCount})</button>` : ""}
+          <button type="button" class="diff-sec-chip ${sec === "body" ? "active" : ""}" data-diff-sec="body">본문 코드</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+          <button type="button" class="pill-btn" id="btn-diff-automatch" style="height:26px;" title="기준(A)과 동일한 API 경로를 가진 다른 캡처 요청을 자동으로 찾아 비교합니다">✨ 동일 경로 자동 매칭</button>
+          <div class="seg" id="diff-view-seg" style="height:26px;">
+            <button type="button" data-dview="split" class="${S.diffViewMode === "split" ? "active" : ""}">좌우 분할</button>
+            <button type="button" data-dview="unified" class="${S.diffViewMode === "unified" ? "active" : ""}">통합 줄</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-dim);cursor:pointer;">
+            <input type="checkbox" id="chk-diff-only" ${S.diffOnlyChanged ? "checked" : ""} /> 변경점만
+          </label>
+          <button type="button" class="pill-btn is-active" id="btn-diff-copy-md" style="height:26px;">📋 리포트 복사</button>
+        </div>
+      </div>
+
+      ${showQuery ? `
+        <div class="kv-section">
+          <div class="kv-title">Query 파라미터 차이 (변경 ${qDiff.changedCount}건 / 총 ${qDiff.totalKeys}개)</div>
+          ${renderDiffTableHtml(qDiff.rows, S.diffOnlyChanged ? "변경된 Query 파라미터가 없습니다." : "Query 파라미터가 없습니다.")}
+        </div>` : ""}
+
+      ${showHeaders ? `
+        <div class="kv-section">
+          <div class="kv-title">요청 헤더 차이 (변경 ${reqHdrDiff.changedCount}건 / 총 ${reqHdrDiff.totalKeys}개)</div>
+          ${renderDiffTableHtml(reqHdrDiff.rows, S.diffOnlyChanged ? "변경된 요청 헤더가 없습니다." : "요청 헤더가 없습니다.")}
+        </div>
+        <div class="kv-section">
+          <div class="kv-title">응답 헤더 차이 (변경 ${respHdrDiff.changedCount}건 / 총 ${respHdrDiff.totalKeys}개)</div>
+          ${renderDiffTableHtml(respHdrDiff.rows, S.diffOnlyChanged ? "변경된 응답 헤더가 없습니다." : "응답 헤더가 없습니다.")}
+        </div>` : ""}
+
+      ${showJson ? `
+        <div class="kv-section">
+          <div class="kv-title">응답 JSON 필드 구조 비교 (변경 ${jfDiff.changedCount}건 / 총 ${jfDiff.totalKeys}필드)</div>
+          ${renderDiffTableHtml(jfDiff.rows, S.diffOnlyChanged ? "변경된 JSON 필드가 없습니다 (모든 필드 값 동일)." : "JSON 필드가 없습니다.")}
+        </div>` : ""}
+
+      ${showBody && (reqBodyA.text || reqBodyB.text) ? `
+        <div class="kv-section">
+          <div class="kv-title">요청 바디 비교</div>
+          ${renderBodyCompare(reqBodyA.text, reqBodyB.text, 120)}
+        </div>` : ""}
+
+      ${showBody ? `
+        <div class="kv-section">
+          <div class="kv-title">응답 바디 비교</div>
+          ${renderBodyCompare(respBodyA.text, respBodyB.text, 220)}
+        </div>` : ""}
+    `;
+
+    const selA = document.getElementById("diff-sel-a");
+    const selB = document.getElementById("diff-sel-b");
+    if (selA) {
+      selA.onchange = (e) => {
+        S.diffBaseId = e.target.value || "";
+        renderTimeline();
+        updatePinDiffButton();
+        renderDiffTab();
+      };
+    }
+    if (selB) {
+      selB.onchange = (e) => {
+        S.diffTargetId = e.target.value || "";
+        renderTimeline();
+        renderDiffTab();
+      };
+    }
+    const btnSwap = document.getElementById("btn-diff-swap");
+    if (btnSwap) {
+      btnSwap.onclick = () => {
+        const tmp = S.diffBaseId;
+        S.diffBaseId = S.diffTargetId;
+        S.diffTargetId = tmp;
+        renderTimeline();
+        updatePinDiffButton();
+        renderDiffTab();
+      };
+    }
+    const btnAuto = document.getElementById("btn-diff-automatch");
+    if (btnAuto) {
+      btnAuto.onclick = () => {
+        const peerId = findAutoMatchedPeerId(reqA, list);
+        if (!peerId || peerId === reqA.request_id) {
+          showToast("매칭할 다른 요청이 없습니다");
+          return;
+        }
+        S.diffTargetId = peerId;
+        renderTimeline();
+        renderDiffTab();
+        showToast("✨ 기준(A)과 가장 가까운 동일 엔드포인트 요청을 매칭했습니다");
+      };
+    }
+    const chipBox = document.getElementById("diff-sec-chips");
+    if (chipBox) {
+      chipBox.onclick = (e) => {
+        const b = e.target.closest("button[data-diff-sec]");
+        if (!b) return;
+        S.diffSection = b.dataset.diffSec;
+        renderDiffTab();
+      };
+    }
+    const viewSeg = document.getElementById("diff-view-seg");
+    if (viewSeg) {
+      viewSeg.onclick = (e) => {
+        const b = e.target.closest("button[data-dview]");
+        if (!b) return;
+        S.diffViewMode = b.dataset.dview;
+        renderDiffTab();
+      };
+    }
+    const chkOnly = document.getElementById("chk-diff-only");
+    if (chkOnly) {
+      chkOnly.onchange = (e) => {
+        S.diffOnlyChanged = Boolean(e.target.checked);
+        renderDiffTab();
+      };
+    }
+    const btnCopyMd = document.getElementById("btn-diff-copy-md");
+    if (btnCopyMd) {
+      btnCopyMd.onclick = () => {
+        postHost({ type: "copy-text", text: S.lastTabCopyText, msg: "1:1 비교 리포트를 복사했습니다" });
+      };
+    }
+  }
+
   function renderDetail() {
     const entry = S.requests.find((r) => r.request_id === S.selectedId);
     const bodyEl = document.getElementById("detail-body");
+    if (S.activeTab === "diff") {
+      updatePinDiffButton();
+      renderDiffTab();
+      return;
+    }
     if (S.activeTab === "websocket") {
       renderWebSocketTab();
       return;
@@ -1629,6 +2359,7 @@
     btnUrlCopy.onclick = () => {
       postHost({ type: "copy-text", text: entry.url || "", msg: "요청 URL을 복사했습니다" });
     };
+    updatePinDiffButton();
     const sEl = document.getElementById("d-status");
     sEl.textContent = statusLabel(entry);
     sEl.title = entry.error_text || "";
@@ -1689,30 +2420,69 @@
           <div class="kv-title">Response Headers</div>
           <table class="kv-table">${rRows}</table>
         </div>`;
-    } else if (S.activeTab === "reqbody") {
-      S.lastTabCopyText = entry.request_body || "";
-      bodyEl.innerHTML = `<div class="code-box">${highlightJson(entry.request_body)}</div>`;
-    } else if (S.activeTab === "respbody") {
-      const rep = S.replayResults[entry.request_id];
-      S.lastTabCopyText = (rep && rep.body) ? rep.body : (entry.response_body || "");
+    } else if (S.activeTab === "reqbody" || S.activeTab === "respbody") {
+      const isResp = S.activeTab === "respbody";
+      const rep = isResp ? S.replayResults[entry.request_id] : null;
+      const rawBody = isResp
+        ? ((rep && rep.body) ? rep.body : (entry.response_body || ""))
+        : (entry.request_body || "");
+      S.lastTabCopyText = rawBody;
+      let prettyText = rawBody;
+      try {
+        if (rawBody && rawBody.trim()) prettyText = JSON.stringify(JSON.parse(rawBody), null, 2);
+      } catch (_e) {}
+      const totalLines = prettyText ? prettyText.split(/\r?\n/).length : 0;
+      const qBody = (S.bodySearch || "").trim().toLowerCase();
+      const filterBodyLines = (txt) => {
+        if (!qBody || !txt) return highlightJson(txt);
+        const matched = txt.split(/\r?\n/).filter((ln) => ln.toLowerCase().includes(qBody));
+        if (!matched.length) return `<span style="color:var(--text-muted)">검색어 "${esc(S.bodySearch)}"와 일치하는 줄이 없습니다.</span>`;
+        return esc(matched.join("\n"));
+      };
       const repHtml = rep ? `
         <div class="kv-section">
           <div class="kv-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <span>▶ 로컬 HTTP 재실행 결과 — HTTP ${esc(rep.status)} (${esc(rep.elapsed_ms)}ms)</span>
             <button type="button" class="url-mini-btn" id="btn-dismiss-replay">재실행 결과 닫기</button>
           </div>
-          <div class="code-box">${highlightJson(rep.body)}</div>
+          <div class="code-box">${filterBodyLines(rep.body)}</div>
         </div>` : "";
       const origTitle = rep ? `<div class="kv-title">원본 캡처 응답 바디</div>` : "";
-      const emptyHint = (!entry.response_body && !entry.loading_finished && !entry.failed)
+      const emptyHint = (isResp && !entry.response_body && !entry.loading_finished && !entry.failed)
         ? '<span style="color:var(--text-dim)">(응답 수신 대기 중...)</span>'
-        : highlightJson(entry.response_body);
+        : filterBodyLines(isResp ? entry.response_body : entry.request_body);
       bodyEl.innerHTML = `
+        <div class="body-mini-bar">
+          <input type="text" id="body-search-in" placeholder="본문 내 키 · 값 빠른 필터링..." value="${esc(S.bodySearch)}" />
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font:500 11px var(--mono);color:var(--text-muted);">${totalLines}줄 · ${(rawBody || "").length.toLocaleString()} chars</span>
+            ${S.bodySearch ? `<button type="button" class="url-mini-btn" id="btn-body-search-clr">필터 초기화</button>` : ""}
+          </div>
+        </div>
         ${repHtml}
         <div class="kv-section">
           ${origTitle}
-          <div class="code-box">${emptyHint}</div>
+          <div class="code-box" id="body-main-code">${emptyHint}</div>
         </div>`;
+      const bSearchIn = document.getElementById("body-search-in");
+      if (bSearchIn) {
+        bSearchIn.oninput = (e) => {
+          S.bodySearch = e.target.value || "";
+          const codeEl = document.getElementById("body-main-code");
+          if (codeEl) {
+            codeEl.innerHTML = (isResp && !entry.response_body && !entry.loading_finished && !entry.failed)
+              ? '<span style="color:var(--text-dim)">(응답 수신 대기 중...)</span>'
+              : filterBodyLines(isResp ? entry.response_body : entry.request_body);
+          }
+        };
+      }
+      const bSearchClr = document.getElementById("btn-body-search-clr");
+      if (bSearchClr) {
+        bSearchClr.onclick = () => {
+          S.bodySearch = "";
+          renderDetail();
+        };
+      }
       const btnDismissRep = document.getElementById("btn-dismiss-replay");
       if (btnDismissRep) {
         btnDismissRep.onclick = () => {
@@ -1817,7 +2587,7 @@
     if (Array.isArray(msg.requests)) {
       S.requests = msg.requests;
       renderTimeline();
-      if (S.activeTab === "security" || (S.selectedId && S.activeTab !== "discover" && S.activeTab !== "websocket")) {
+      if (S.activeTab === "security" || S.activeTab === "diff" || (S.selectedId && S.activeTab !== "discover" && S.activeTab !== "websocket")) {
         renderDetail();
       }
     }
@@ -1896,10 +2666,39 @@
   document.getElementById("btn-mask").onclick = () => postHost({ type: "toggle-mask" });
   document.getElementById("btn-clear").onclick = () => {
     S.selectedId = "";
+    S.diffBaseId = "";
+    S.diffTargetId = "";
     S.unchecked.clear();
     S.replayResults = {};
+    updatePinDiffButton();
     postHost({ type: "clear" });
   };
+  const btnPinDiff = document.getElementById("btn-pin-diff");
+  if (btnPinDiff) {
+    btnPinDiff.onclick = () => {
+      if (!S.selectedId) return;
+      if (!S.diffBaseId) {
+        S.diffBaseId = S.selectedId;
+        updatePinDiffButton();
+        renderTimeline();
+        showToast("⚖ 기준 요청(A)으로 고정됨 — 비교할 다른 요청을 선택 후 다시 누르세요");
+      } else if (S.diffBaseId === S.selectedId) {
+        S.diffBaseId = "";
+        updatePinDiffButton();
+        renderTimeline();
+        showToast("기준 요청(A) 고정을 해제했습니다");
+      } else {
+        S.diffTargetId = S.selectedId;
+        S.activeTab = "diff";
+        document.querySelectorAll("#detail-tabs .d-tab").forEach((x) =>
+          x.classList.toggle("active", x.dataset.tab === "diff")
+        );
+        updatePinDiffButton();
+        renderTimeline();
+        renderDetail();
+      }
+    };
+  }
   document.getElementById("search-input").oninput = (e) => {
     S.search = e.target.value || "";
     renderTimeline();
@@ -1918,6 +2717,35 @@
     renderTimeline();
   };
   document.getElementById("timeline").onclick = (e) => {
+    const quickDiff = e.target.closest("[data-quick-diff]");
+    if (quickDiff) {
+      e.stopPropagation();
+      const qid = quickDiff.dataset.quickDiff;
+      if (!qid) return;
+      if (!S.diffBaseId) {
+        S.diffBaseId = qid;
+        updatePinDiffButton();
+        renderTimeline();
+        showToast("⚖ 기준(A) 지정 완료 — 비교할 다른 요청의 [⚡ 비교]를 클릭하세요");
+      } else if (S.diffBaseId === qid) {
+        S.diffBaseId = "";
+        updatePinDiffButton();
+        renderTimeline();
+        showToast("기준(A) 지정을 해제했습니다");
+      } else {
+        S.diffTargetId = qid;
+        S.selectedId = qid;
+        S.visited.add(qid);
+        S.activeTab = "diff";
+        document.querySelectorAll("#detail-tabs .d-tab").forEach((x) =>
+          x.classList.toggle("active", x.dataset.tab === "diff")
+        );
+        updatePinDiffButton();
+        renderTimeline();
+        renderDetail();
+      }
+      return;
+    }
     const reqChk = e.target.closest(".req-chk");
     if (reqChk) {
       e.stopPropagation();
@@ -1997,17 +2825,75 @@
   };
   document.getElementById("btn-topmost").onclick = () => postHost({ type: "toggle-topmost" });
   document.getElementById("btn-f12").onclick = () => postHost({ type: "open-f12" });
+  const exportPopover = document.getElementById("export-popover");
+  const btnExportMore = document.getElementById("btn-export-more");
+  function closeExportPopover() {
+    if (exportPopover) exportPopover.classList.remove("open");
+  }
+  if (btnExportMore && exportPopover) {
+    btnExportMore.onclick = (e) => {
+      e.stopPropagation();
+      exportPopover.classList.toggle("open");
+    };
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#export-menu-wrap")) closeExportPopover();
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable);
+    if (e.key === "Escape") {
+      closeExportPopover();
+      if (isTyping && e.target.id === "search-input" && S.search) {
+        e.target.value = "";
+        S.search = "";
+        renderTimeline();
+      }
+      return;
+    }
+    if (isTyping) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      const sIn = document.getElementById("search-input");
+      if (sIn) { sIn.focus(); sIn.select(); }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const list = getFiltered();
+      if (!list.length) return;
+      e.preventDefault();
+      const curIdx = list.findIndex((r) => r.request_id === S.selectedId);
+      const nextIdx = e.key === "ArrowDown"
+        ? Math.min(list.length - 1, curIdx < 0 ? 0 : curIdx + 1)
+        : Math.max(0, curIdx <= 0 ? 0 : curIdx - 1);
+      const target = list[nextIdx];
+      if (target && target.request_id !== S.selectedId) {
+        S.selectedId = target.request_id;
+        S.visited.add(S.selectedId);
+        renderTimeline();
+        renderDetail();
+        postHost({ type: "select-req", request_id: S.selectedId });
+        const activeRow = document.querySelector(`.req-row[data-req-id="${CSS.escape ? CSS.escape(S.selectedId) : S.selectedId}"]`);
+        if (activeRow && activeRow.scrollIntoView) activeRow.scrollIntoView({ block: "nearest" });
+      }
+    }
+  });
+
   document.getElementById("btn-export-pm").onclick = () => {
+    closeExportPopover();
     const ids = getCheckedIds();
     if (!ids.length) { showToast("내보낼 요청을 선택하세요"); return; }
     postHost({ type: "export-postman", ids });
   };
   document.getElementById("btn-export-har").onclick = () => {
+    closeExportPopover();
     const ids = getCheckedIds();
     if (!ids.length) { showToast("내보낼 요청을 선택하세요"); return; }
     postHost({ type: "export-har", ids });
   };
   document.getElementById("btn-export-snap").onclick = () => {
+    closeExportPopover();
     const ids = getCheckedIds();
     if (!ids.length && !S.wsFrames.length) { showToast("저장할 요청이나 WebSocket 로그가 없습니다"); return; }
     postHost({ type: "export-snapshot", ids });
@@ -2025,11 +2911,13 @@
     reader.readAsText(file, "utf-8");
   };
   document.getElementById("btn-export-mcurl").onclick = () => {
+    closeExportPopover();
     const ids = getCheckedIds();
     if (!ids.length) { showToast("복사할 요청을 선택하세요"); return; }
     postHost({ type: "copy-multi-curl", ids });
   };
   document.getElementById("btn-export-md").onclick = () => {
+    closeExportPopover();
     const ids = getCheckedIds();
     if (!ids.length) { showToast("복사할 요청을 선택하세요"); return; }
     postHost({ type: "copy-api-md", ids });

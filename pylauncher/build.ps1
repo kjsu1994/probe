@@ -19,12 +19,13 @@ $PortableZip = Join-Path $DistDir "GoodETC_Launcher_Portable.zip"
 $RunningProcs = Get-Process -Name "GoodETC_Launcher" -ErrorAction SilentlyContinue
 if ($RunningProcs) {
   Write-Host "Stopping running GoodETC_Launcher process(es) before rebuild..."
+  cmd /d /c "taskkill /F /T /IM GoodETC_Launcher.exe >nul 2>nul"
   $RunningProcs | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 1
+  Start-Sleep -Seconds 2
 }
 
-if (Test-Path $PythonCache) {
-  Remove-Item -LiteralPath $PythonCache -Recurse -Force
+Get-ChildItem -Path (Join-Path $RootDir "game"), $LauncherDir -Directory -Recurse -Filter "__pycache__" -ErrorAction SilentlyContinue | ForEach-Object {
+  Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if (Test-Path $OldOneFileExe) {
@@ -93,10 +94,11 @@ if ($HasEmbeddedFfmpeg) {
   --paths "$LauncherDir" `
   --hidden-import pylauncher.browser_host `
   --hidden-import pylauncher.security_audit `
-  --hidden-import pylauncher.activeauto.target_crawler `
-  --hidden-import pylauncher.activeauto.discovery `
-  --hidden-import pylauncher.activeauto.auto_scanner `
+  --collect-submodules pylauncher.browser `
+  --collect-submodules pylauncher.activeauto `
   --hidden-import game.server `
+  --collect-submodules game.backend `
+  --hidden-import requests `
   --hidden-import clr `
   --hidden-import webview `
   --hidden-import certifi `

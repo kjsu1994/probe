@@ -35,11 +35,14 @@ function loadApiSandbox() {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  const code = fs.readFileSync(
-    path.join(ROOT, "app", "tools", "api-tester.js"),
-    "utf8",
-  );
-  vm.runInContext(code, sandbox, { filename: "app/tools/api-tester.js" });
+  for (const rel of [
+    "app/tools/api-tester/request-parsers.js",
+    "app/tools/api-tester/diff-qa-engine.js",
+    "app/tools/api-tester.js",
+  ]) {
+    const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    vm.runInContext(code, sandbox, { filename: rel });
+  }
   return { Api: sandbox.GoodEtcApi, registered };
 }
 
@@ -196,15 +199,26 @@ test("buildAiAnalysisPrompt masks sensitive request/response headers and include
     req: {
       method: "GET",
       url: "http://localhost:8085/api/orders/1",
-      headers: { Authorization: "Bearer top-secret", Accept: "application/json" },
+      headers: {
+        Authorization: "Bearer top-secret",
+        Accept: "application/json",
+      },
     },
-    reqMeta: { query: "lang=ko", bodyType: "json", authType: "bearer", mode: "auto" },
+    reqMeta: {
+      query: "lang=ko",
+      bodyType: "json",
+      authType: "bearer",
+      mode: "auto",
+    },
     result: {
       status: 200,
       statusText: "OK",
       elapsed: 18,
       via: "Direct",
-      headers: { "set-cookie": "sid=very-secret", "content-type": "application/json" },
+      headers: {
+        "set-cookie": "sid=very-secret",
+        "content-type": "application/json",
+      },
       body: '{"ok":true}',
     },
     formattedBody: '{\n  "ok": true\n}',
@@ -233,7 +247,11 @@ test("quick path segment/JSON field helpers and includeAuth toggle work safely",
   );
   assert.equal(replaced, "http://127.0.0.1:8080/api/orders/1043?lang=ko");
 
-  const updatedJson = Api.setJsonBodyField('{"limit": 10, "active": true}', "limit", "25");
+  const updatedJson = Api.setJsonBodyField(
+    '{"limit": 10, "active": true}',
+    "limit",
+    "25",
+  );
   assert.equal(JSON.parse(updatedJson).limit, 25);
   assert.equal(JSON.parse(updatedJson).active, true);
 
@@ -317,7 +335,10 @@ test("compareApiResponses computes response headerDiff and formats compare histo
 test("shouldPreferProxy routes Cookie/Origin/Referer requests through Proxy and detects masked placeholders", () => {
   const { Api } = loadApiSandbox();
   assert.equal(
-    Api.shouldPreferProxy({ headers: { Cookie: "sid=123", Accept: "*/*" } }, true),
+    Api.shouldPreferProxy(
+      { headers: { Cookie: "sid=123", Accept: "*/*" } },
+      true,
+    ),
     true,
   );
   assert.equal(
@@ -448,16 +469,25 @@ test("buildCompatibilityMatrixRequests combines methods, content-types, and auth
   assert.equal(plan.items.length, 8);
 
   const postJsonAuth = plan.items.find(
-    (x) => x.method === "POST" && x.contentType === "application/json" && x.includeAuth,
+    (x) =>
+      x.method === "POST" &&
+      x.contentType === "application/json" &&
+      x.includeAuth,
   );
   assert.ok(postJsonAuth);
   assert.equal(postJsonAuth.label, "POST · json · Auth");
-  assert.equal(postJsonAuth.request.headers["Content-Type"], "application/json");
+  assert.equal(
+    postJsonAuth.request.headers["Content-Type"],
+    "application/json",
+  );
   assert.equal(postJsonAuth.request.headers.Authorization, "Bearer tok_test");
   assert.equal(postJsonAuth.request.body, '{"name":"sample"}');
 
   const optionsTextNoAuth = plan.items.find(
-    (x) => x.method === "OPTIONS" && x.contentType === "text/plain" && !x.includeAuth,
+    (x) =>
+      x.method === "OPTIONS" &&
+      x.contentType === "text/plain" &&
+      !x.includeAuth,
   );
   assert.ok(optionsTextNoAuth);
   assert.equal(optionsTextNoAuth.label, "OPTIONS · text · NoAuth");
@@ -529,7 +559,11 @@ test("evaluateResponseExpectations checks JSON key paths, body substrings, and r
 
   // Plain text (non-JSON) response should handle json: rules cleanly without throwing
   const plainEv = Api.evaluateResponseExpectations(
-    { status: 200, headers: { "Content-Type": "text/plain" }, body: "OK: ready" },
+    {
+      status: 200,
+      headers: { "Content-Type": "text/plain" },
+      body: "OK: ready",
+    },
     ["OK: ready", "json:data.id", "header:content-type=plain"],
   );
   assert.equal(plainEv.passedCount, 2);
@@ -609,4 +643,113 @@ test("runQaTasks supports both sequential and bounded parallel execution", async
     Array.from(parRes),
     Array.from({ length: 16 }, (_, i) => (i + 1) * 2),
   );
+});
+
+test("parseHarOrCollectionPayload imports HAR 1.2, Inspector snapshots, and Postman v2.1 with baseline responses", () => {
+  const { Api } = loadApiSandbox();
+
+  // 1. HAR 1.2 with static asset filtering + baseline response restoration
+  const harDoc = {
+    log: {
+      version: "1.2",
+      entries: [
+        {
+          time: 184.7,
+          _action_label: '🖱 클릭: "주문 조회"',
+          request: {
+            method: "POST",
+            url: "https://api.example.com/v1/orders?page=1",
+            headers: [
+              { name: "Content-Type", value: "application/json" },
+              { name: "Authorization", value: "Bearer top_secret" },
+            ],
+            postData: { text: '{"status":"PAID"}' },
+          },
+          response: {
+            status: 200,
+            statusText: "OK",
+            headers: [{ name: "Content-Type", value: "application/json" }],
+            content: {
+              mimeType: "application/json",
+              text: '{"ok":true,"total":3}',
+            },
+          },
+        },
+        {
+          time: 12,
+          request: {
+            method: "GET",
+            url: "https://cdn.example.com/assets/logo.png",
+            headers: [],
+          },
+          response: {
+            status: 200,
+            headers: [],
+            content: { mimeType: "image/png", text: "" },
+          },
+        },
+      ],
+    },
+  };
+
+  const harRes = Api.parseHarOrCollectionPayload(JSON.stringify(harDoc));
+  assert.equal(harRes.format, "har-1.2");
+  assert.equal(harRes.skippedStatic, 1);
+  assert.equal(harRes.items.length, 1);
+  assert.equal(harRes.items[0].method, "POST");
+  assert.equal(harRes.items[0].url, "https://api.example.com/v1/orders");
+  assert.equal(harRes.items[0].query, "page=1");
+  assert.equal(harRes.items[0].group, '🖱 클릭: "주문 조회"');
+  assert.equal(harRes.items[0].baselineResponse.status, 200);
+  assert.equal(harRes.items[0].baselineResponse.elapsed, 185);
+  assert.equal(harRes.items[0].baselineResponse.body, '{"ok":true,"total":3}');
+
+  // 2. Inspector Scenario Snapshot v1
+  const snapDoc = {
+    format: "good-etc-inspector-snapshot-v1",
+    entries: [
+      {
+        method: "GET",
+        url: "https://api.example.com/v1/profile",
+        status: 200,
+        elapsed_ms: 92.4,
+        action_label: "로그인 직후",
+        request_headers: { Cookie: "SID=secret" },
+        response_headers: { "Content-Type": "application/json" },
+        response_body: '{"user":"kim"}',
+      },
+    ],
+  };
+  const snapRes = Api.parseHarOrCollectionPayload(snapDoc);
+  assert.equal(snapRes.format, "inspector-snapshot");
+  assert.equal(snapRes.items.length, 1);
+  assert.equal(snapRes.items[0].headers.Cookie, "***MASKED***");
+  assert.equal(snapRes.items[0].baselineResponse.status, 200);
+
+  // 3. Nested Postman Collection v2.1
+  const pmDoc = {
+    info: { name: "Demo" },
+    item: [
+      {
+        name: "Auth Step",
+        item: [
+          {
+            name: "Login API",
+            request: {
+              method: "POST",
+              header: [{ key: "X-Client", value: "web" }],
+              url: { raw: "https://api.example.com/auth/login" },
+              body: { mode: "raw", raw: '{"id":"u1"}' },
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const pmRes = Api.parseHarOrCollectionPayload(pmDoc);
+  assert.equal(pmRes.format, "postman-v2.1");
+  assert.equal(pmRes.items.length, 1);
+  assert.equal(pmRes.items[0].group, "Auth Step");
+  assert.equal(pmRes.items[0].name, "Login API");
+  assert.equal(pmRes.items[0].body, '{"id":"u1"}');
 });

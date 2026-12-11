@@ -183,6 +183,7 @@ def run_browser_host(
             self._hover_add_btn = False
             self._add_btn_rect = Rectangle(0, 0, 28, 28)
             self._omni_focused = False
+            self._syncing_omni = False
             self._env: Any = None
             self._env_ready = False
             self._pending_inits: list[BrowserTab] = []
@@ -234,6 +235,9 @@ def run_browser_host(
             self.Load += self._on_form_load
             self.KeyDown += self._on_key_down
             self.FormClosing += self._on_form_closing
+            self.Padding = Padding(1)
+            self.Paint += self._paint_form_frame
+            self.Resize += lambda _s, _e: self.Invalidate()
 
             # Periodic timers (all on UI thread via WinForms Timer)
             self._sleep_timer = WinTimer()
@@ -294,6 +298,7 @@ def run_browser_host(
             self._omni_input.LostFocus += self._on_omni_blur
             self._omni_input.KeyDown += self._on_omni_keydown
             self._omni_input.MouseUp += self._on_omni_mouseup
+            self._omni_input.TextChanged += self._on_omni_text_changed
             self._omni_just_focused = False
             self._omni_box.Controls.Add(self._omni_input)
 
@@ -536,12 +541,36 @@ def run_browser_host(
             self._bookmarks_bar.Invalidate()
             self._cred_banner.Invalidate()
             self._omni_box.Invalidate()
+            self.Invalidate()
 
         # ---- Custom Painting ----
+        def _paint_form_frame(self, _s: Any, e: Any) -> None:
+            if self.WindowState == FormWindowState.Maximized:
+                return
+            w = self.ClientSize.Width
+            h = self.ClientSize.Height
+            if w > 2 and h > 2:
+                e.Graphics.DrawRectangle(
+                    Pen(rgb("top_edge", self._theme), 1.0),
+                    0,
+                    0,
+                    w - 1,
+                    h - 1,
+                )
+
         def _paint_tab_strip(self, _s: Any, e: Any) -> None:
             g = e.Graphics
             g.SmoothingMode = SmoothingMode.AntiAlias
             g.Clear(rgb("strip_bg", self._theme))
+
+            # Crisp top highlight line separating native caption (- □ ✕) from tab strip
+            g.DrawLine(
+                Pen(rgb("top_edge", self._theme), 1.0),
+                0,
+                0,
+                self._tab_strip.Width,
+                0,
+            )
 
             # Bottom divider
             g.DrawLine(
@@ -1011,6 +1040,9 @@ def run_browser_host(
                 if tab.url and tab.url != "about:blank":
                     try:
                         core.Navigate(tab.url)
+                        if tab.focus_webview_on_ready and tab.webview:
+                            tab.focus_webview_on_ready = False
+                            tab.webview.Focus()
                     except Exception:
                         pass
 
@@ -1064,7 +1096,8 @@ def run_browser_host(
             if tab.tab_id == self._active_tab_id:
                 self._loading_progress = 1.0
                 self._sync_nav_buttons()
-                self._sync_omnibox()
+                if not self._omni_focused and tab.omni_draft is None and not tab.user_blank_omnibox:
+                    self._sync_omnibox()
             if not tab.pinned and not tab.incognito and tab.core:
                 self._try_autofill_tab(tab)
             if tab.dev_cdp_enabled and tab.core:
@@ -1077,6 +1110,8 @@ def run_browser_host(
             if not tab.core:
                 return
             if not tab.pinned:
+                if tab.user_blank_omnibox and (self._omni_focused or bool(tab.omni_draft)):
+                    return
                 title = str(tab.core.DocumentTitle or "").strip()
                 tab.title = title or _extract_host(tab.url) or "새 탭"
                 self._tab_strip.Invalidate()
@@ -1086,7 +1121,7 @@ def run_browser_host(
                 return
             tab.url = str(tab.core.Source or tab.url)
             if tab.tab_id == self._active_tab_id:
-                if not self._omni_focused:
+                if not self._omni_focused and tab.omni_draft is None and not tab.user_blank_omnibox:
                     self._sync_omnibox()
                 self._sync_nav_buttons()
 
@@ -1620,14 +1655,22 @@ def run_browser_host(
             )
             self._btn_ram.set_state(label=f"🧹 {self._ram_label}")
 
-        def _sync_omnibox(self) -> None:
+        def _sync_omnibox(self, *, force: bool = False) -> None:
             tab = self._active_tab()
-            if not tab:
-                self._omni_input.Text = ""
-            elif tab.pinned:
-                self._omni_input.Text = "good-etc://home"
-            else:
-                self._omni_input.Text = tab.url if tab.url != "about:blank" else ""
+            self._syncing_omni = True
+            try:
+                if not tab:
+                    self._omni_input.Text = ""
+                elif tab.pinned:
+                    self._omni_input.Text = "good-etc://home"
+                elif not force and tab.omni_draft is not None:
+                    self._omni_input.Text = tab.omni_draft
+                elif not force and tab.user_blank_omnibox:
+                    self._omni_input.Text = ""
+                else:
+                    self._omni_input.Text = tab.url if tab.url != "about:blank" else ""
+            finally:
+                self._syncing_omni = False
             self._omni_box.Invalidate()
 
         def _go_back(self) -> None:
@@ -1673,14 +1716,41 @@ def run_browser_host(
                 else "유튜브·광고·트래커 차단 OFF"
             )
 
-        def _open_incognito_tab(self) -> None:
-            self._create_tab(
-                "https://www.google.com",
-                title="시크릿 탭",
-                incognito=True,
-                activate=True,
+        def _open_blank_new_tab(self, *, incognito: bool = False) -> BrowserTab:
+            initial_url = self._custom_home_url or "https://www.google.com"
+            tab = BrowserTab(
+                tab_id=self._next_tab_id,
+                title="시크릿 탭" if incognito else "새 탭",
+                url=initial_url,
+                pinned=False,
+                incognito=incognito,
+                user_blank_omnibox=True,
+                omni_draft="",
             )
+            self._next_tab_id += 1
+            self._tabs.append(tab)
+
+            wv = WebView2()
+            wv.Dock = DockStyle.Fill
+            wv.Visible = False
+            try:
+                wv.AllowExternalDrop = True
+            except Exception:
+                pass
+            tab.webview = wv
+            self._content_host.Controls.Add(wv)
+
+            if self._env_ready:
+                self._attach_webview(tab)
+            else:
+                self._pending_inits.append(tab)
+
+            self._activate_tab(tab.tab_id)
             self._focus_omnibox()
+            return tab
+
+        def _open_incognito_tab(self) -> None:
+            self._open_blank_new_tab(incognito=True)
 
         def _open_builtin_devtools(self) -> None:
             tab = self._active_tab()
@@ -1706,15 +1776,29 @@ def run_browser_host(
                 self._omni_just_focused = False
                 self._omni_input.SelectAll()
 
+        def _on_omni_text_changed(self, _s: Any, _e: Any) -> None:
+            if self._syncing_omni:
+                return
+            tab = self._active_tab()
+            if tab and not tab.pinned:
+                tab.omni_draft = str(self._omni_input.Text or "")
+
         def _on_omni_blur(self, _s: Any, _e: Any) -> None:
             self._omni_focused = False
             self._omni_just_focused = False
+            tab = self._active_tab()
+            if tab and tab.user_blank_omnibox and not str(self._omni_input.Text or "").strip():
+                tab.user_blank_omnibox = False
+                tab.omni_draft = None
+                self._sync_omnibox(force=True)
             self._omni_box.Invalidate()
 
         def _on_omni_keydown(self, _s: Any, e: Any) -> None:
             if e.KeyCode == Keys.Enter:
                 e.SuppressKeyPress = True
                 raw = str(self._omni_input.Text or "").strip()
+                if not raw:
+                    return
                 if raw in {"good-etc://home", "home"}:
                     self._focus_home_tab()
                     return
@@ -1722,14 +1806,31 @@ def run_browser_host(
                 tab = self._active_tab()
                 if not tab or tab.pinned:
                     self._create_tab(url, title=_extract_host(url) or "새 탭", activate=True)
-                elif tab.core:
+                else:
+                    tab.user_blank_omnibox = False
+                    tab.omni_draft = None
                     tab.url = url
-                    tab.core.Navigate(url)
-                    tab.webview.Focus()
+                    tab.title = _extract_host(url) or "새 탭"
+                    self._sync_omnibox(force=True)
+                    self._tab_strip.Invalidate()
+                    if tab.core:
+                        try:
+                            if tab.loading:
+                                tab.core.Stop()
+                        except Exception:
+                            pass
+                        tab.core.Navigate(url)
+                        if tab.webview:
+                            tab.webview.Focus()
+                    else:
+                        tab.focus_webview_on_ready = True
             elif e.KeyCode == Keys.Escape:
                 e.SuppressKeyPress = True
-                self._sync_omnibox()
                 tab = self._active_tab()
+                if tab:
+                    tab.user_blank_omnibox = False
+                    tab.omni_draft = None
+                self._sync_omnibox(force=True)
                 if tab and tab.webview:
                     tab.webview.Focus()
 
@@ -1770,8 +1871,7 @@ def run_browser_host(
 
         def _on_tab_mouse_down(self, _s: Any, e: Any) -> None:
             if self._add_btn_rect.Contains(e.X, e.Y) and e.Button == MouseButtons.Left:
-                self._create_tab("https://www.google.com", title="새 탭", activate=True)
-                self._focus_omnibox()
+                self._open_blank_new_tab(incognito=False)
                 return
 
             tid, in_close = self._hit_test_tab(e.X, e.Y)
@@ -1823,8 +1923,7 @@ def run_browser_host(
                     self._create_tab(url, title=_extract_host(url) or "새 탭", activate=True)
             elif e.Control and e.KeyCode == Keys.T:
                 e.SuppressKeyPress = True
-                self._create_tab("https://www.google.com", title="새 탭", activate=True)
-                self._focus_omnibox()
+                self._open_blank_new_tab(incognito=False)
             elif e.Control and e.KeyCode == Keys.W:
                 e.SuppressKeyPress = True
                 if self._active_tab_id != -1:

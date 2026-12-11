@@ -7,7 +7,9 @@ import ipaddress
 import json
 import mimetypes
 import re
+import shutil
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
@@ -716,84 +718,145 @@ class HttpStorageApiMixin:
             extra_headers=["Access-Control-Allow-Origin: *"],
         )
 
+    @staticmethod
+    def _backup_file_path(path: Path) -> Path:
+        return path.with_name(f"{path.name}.bak")
+
+    @classmethod
+    def _read_json_dict_with_backup(cls, path: Path) -> tuple[dict[str, Any] | None, bool]:
+        if path.is_file():
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(payload, dict):
+                    return payload, False
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                pass
+
+        bak_path = cls._backup_file_path(path)
+        if bak_path.is_file():
+            try:
+                recovered = json.loads(bak_path.read_text(encoding="utf-8"))
+                if isinstance(recovered, dict):
+                    try:
+                        cls._atomic_write_json_dict(path, recovered, update_backup=False)
+                    except OSError:
+                        pass
+                    return recovered, True
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                pass
+        return None, False
+
+    @classmethod
+    def _atomic_write_json_dict(
+        cls,
+        path: Path,
+        payload: dict[str, Any],
+        *,
+        update_backup: bool = True,
+    ) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        tmp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex[:10]}.tmp")
+        try:
+            tmp_path.write_text(serialized, encoding="utf-8")
+            if update_backup and path.is_file():
+                try:
+                    existing = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(existing, dict):
+                        shutil.copy2(path, cls._backup_file_path(path))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                    pass
+            tmp_path.replace(path)
+        except BaseException:
+            try:
+                if tmp_path.exists():
+                    tmp_path.unlink()
+            except OSError:
+                pass
+            raise
+
     async def handle_rpg_save_api(
         self, writer: asyncio.StreamWriter, method: str, body: bytes
     ) -> None:
         verb = method.upper()
-        if verb in {"GET", "HEAD"}:
-            if self.rpg_save_path.is_file():
-                try:
-                    payload = json.loads(self.rpg_save_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    payload = None
-                await self.write_json_response(
-                    writer,
-                    200,
-                    {"ok": True, "save": payload, "path": str(self.rpg_save_path)},
-                )
-            else:
-                await self.write_json_response(
-                    writer,
-                    200,
-                    {"ok": True, "save": None, "path": str(self.rpg_save_path)},
-                )
-            return
-        if verb == "DELETE":
-            try:
-                if self.rpg_save_path.exists():
-                    self.rpg_save_path.unlink()
-            except OSError as exc:
-                await self.write_json_response(writer, 500, {"ok": False, "message": str(exc)})
-                return
-            await self.write_json_response(writer, 200, {"ok": True, "deleted": True})
-            return
-        if verb not in {"POST", "PUT"}:
+        if verb not in {"GET", "HEAD", "DELETE", "POST", "PUT"}:
             await self.write_json_response(
                 writer,
                 405,
                 {"ok": False, "message": "지원하지 않는 저장 요청입니다."},
             )
             return
-        try:
-            payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            await self.write_json_response(
-                writer,
-                400,
-                {"ok": False, "message": "저장 데이터 형식이 올바르지 않습니다."},
-            )
-            return
-        if not isinstance(payload, dict):
-            await self.write_json_response(
-                writer,
-                400,
-                {"ok": False, "message": "저장 데이터는 객체여야 합니다."},
-            )
-            return
-        try:
-            self.rpg_save_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = self.rpg_save_path.with_suffix(".tmp")
-            tmp_path.write_text(
-                json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-                encoding="utf-8",
-            )
-            tmp_path.replace(self.rpg_save_path)
-        except OSError as exc:
-            await self.write_json_response(writer, 500, {"ok": False, "message": str(exc)})
-            return
+
+        if verb in {"POST", "PUT"}:
+            try:
+                payload = json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                await self.write_json_response(
+                    writer,
+                    400,
+                    {"ok": False, "message": "저장 데이터 형식이 올바르지 않습니다."},
+                )
+                return
+            if not isinstance(payload, dict):
+                await self.write_json_response(
+                    writer,
+                    400,
+                    {"ok": False, "message": "저장 데이터는 객체여야 합니다."},
+                )
+                return
+        else:
+            payload = None
+
+        async with self.rpg_save_lock:
+            if verb in {"GET", "HEAD"}:
+                saved_payload, recovered = self._read_json_dict_with_backup(
+                    self.rpg_save_path
+                )
+                resp: dict[str, Any] = {
+                    "ok": True,
+                    "save": saved_payload,
+                    "path": self.rpg_save_path.name,
+                }
+                if recovered:
+                    resp["recoveredFromBackup"] = True
+                await self.write_json_response(writer, 200, resp)
+                return
+
+            if verb == "DELETE":
+                try:
+                    for target in (
+                        self.rpg_save_path,
+                        self._backup_file_path(self.rpg_save_path),
+                    ):
+                        if target.exists():
+                            target.unlink()
+                except OSError as exc:
+                    await self.write_json_response(
+                        writer, 500, {"ok": False, "message": str(exc)}
+                    )
+                    return
+                await self.write_json_response(
+                    writer, 200, {"ok": True, "deleted": True}
+                )
+                return
+
+            try:
+                assert isinstance(payload, dict)
+                self._atomic_write_json_dict(self.rpg_save_path, payload)
+            except OSError as exc:
+                await self.write_json_response(
+                    writer, 500, {"ok": False, "message": str(exc)}
+                )
+                return
+
         await self.write_json_response(
             writer,
             200,
-            {"ok": True, "path": str(self.rpg_save_path)},
+            {"ok": True, "path": self.rpg_save_path.name},
         )
 
     def read_local_storage_items(self) -> dict[str, str]:
-        if not self.local_storage_path.is_file():
-            return {}
-        try:
-            payload = json.loads(self.local_storage_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return {}
+        payload, _ = self._read_json_dict_with_backup(self.local_storage_path)
         if not isinstance(payload, dict):
             return {}
         return {
@@ -808,13 +871,7 @@ class HttpStorageApiMixin:
             for key, value in items.items()
             if value is not None
         }
-        self.local_storage_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.local_storage_path.with_suffix(".tmp")
-        tmp_path.write_text(
-            json.dumps(clean, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        tmp_path.replace(self.local_storage_path)
+        self._atomic_write_json_dict(self.local_storage_path, clean)
 
     async def handle_local_storage_api(
         self,
@@ -825,45 +882,31 @@ class HttpStorageApiMixin:
     ) -> None:
         verb = method.upper()
         if verb in {"GET", "HEAD"}:
+            async with self.local_storage_lock:
+                items = self.read_local_storage_items()
             await self.write_json_response(
                 writer,
                 200,
                 {
                     "ok": True,
-                    "items": self.read_local_storage_items(),
+                    "items": items,
                     "path": self.local_storage_path.name,
                 },
             )
             return
 
-        try:
-            items = self.read_local_storage_items()
-            if verb == "DELETE":
-                key = parse_qs(query).get("key", [""])[0]
-                if not key:
-                    await self.write_json_response(
-                        writer,
-                        400,
-                        {"ok": False, "message": "Missing storage key."},
-                    )
-                    return
-                items.pop(key, None)
-                self.write_local_storage_items(items)
-                await self.write_json_response(
-                    writer, 200, {"ok": True, "path": self.local_storage_path.name}
-                )
-                return
+        if verb not in {"DELETE", "POST", "PUT"}:
+            await self.write_json_response(
+                writer,
+                405,
+                {"ok": False, "message": "Unsupported storage request."},
+            )
+            return
 
-            if verb not in {"POST", "PUT"}:
-                await self.write_json_response(
-                    writer,
-                    405,
-                    {"ok": False, "message": "Unsupported storage request."},
-                )
-                return
-
+        parsed_payload: dict[str, Any] | None = None
+        if verb in {"POST", "PUT"}:
             try:
-                payload = json.loads(body.decode("utf-8") if body else "{}")
+                raw_obj = json.loads(body.decode("utf-8") if body else "{}")
             except (UnicodeDecodeError, json.JSONDecodeError):
                 await self.write_json_response(
                     writer,
@@ -871,42 +914,63 @@ class HttpStorageApiMixin:
                     {"ok": False, "message": "Invalid storage payload."},
                 )
                 return
-            if not isinstance(payload, dict):
+            if not isinstance(raw_obj, dict):
                 await self.write_json_response(
                     writer,
                     400,
                     {"ok": False, "message": "Storage payload must be an object."},
                 )
                 return
+            parsed_payload = raw_obj
 
-            if isinstance(payload.get("items"), dict):
-                items = {
-                    str(key): str(value)
-                    for key, value in payload["items"].items()
-                    if value is not None
-                }
-            elif "key" in payload:
-                key = str(payload.get("key") or "")
-                if not key:
+        try:
+            async with self.local_storage_lock:
+                items = self.read_local_storage_items()
+                if verb == "DELETE":
+                    key = parse_qs(query).get("key", [""])[0]
+                    if not key:
+                        await self.write_json_response(
+                            writer,
+                            400,
+                            {"ok": False, "message": "Missing storage key."},
+                        )
+                        return
+                    items.pop(key, None)
+                    self.write_local_storage_items(items)
+                    await self.write_json_response(
+                        writer, 200, {"ok": True, "path": self.local_storage_path.name}
+                    )
+                    return
+
+                assert isinstance(parsed_payload, dict)
+                if isinstance(parsed_payload.get("items"), dict):
+                    items = {
+                        str(key): str(value)
+                        for key, value in parsed_payload["items"].items()
+                        if value is not None
+                    }
+                elif "key" in parsed_payload:
+                    key = str(parsed_payload.get("key") or "")
+                    if not key:
+                        await self.write_json_response(
+                            writer,
+                            400,
+                            {"ok": False, "message": "Missing storage key."},
+                        )
+                        return
+                    if parsed_payload.get("value") is None:
+                        items.pop(key, None)
+                    else:
+                        items[key] = str(parsed_payload.get("value"))
+                else:
                     await self.write_json_response(
                         writer,
                         400,
-                        {"ok": False, "message": "Missing storage key."},
+                        {"ok": False, "message": "Missing storage items."},
                     )
                     return
-                if payload.get("value") is None:
-                    items.pop(key, None)
-                else:
-                    items[key] = str(payload.get("value"))
-            else:
-                await self.write_json_response(
-                    writer,
-                    400,
-                    {"ok": False, "message": "Missing storage items."},
-                )
-                return
 
-            self.write_local_storage_items(items)
+                self.write_local_storage_items(items)
         except OSError as exc:
             await self.write_json_response(
                 writer, 500, {"ok": False, "message": str(exc)}

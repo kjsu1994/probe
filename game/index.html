@@ -129,19 +129,33 @@
           params.has("host");
         const showLobby =
           params.get("lobby") === "1" || (!game && !hasDirectArenaIntent);
-        const script = document.createElement("script");
-        script.src = showLobby
-          ? `./lobby.js?v=${version}`
+        const scripts = showLobby
+          ? [`./lobby.js?v=${version}`]
           : game === "rpg"
-            ? `./rpg.js?v=${version}`
+            ? [
+                `./rpg/01-shell-and-items.js?v=${version}`,
+                `./rpg/02-world-and-quests.js?v=${version}`,
+                `./rpg/03-progression-and-combat.js?v=${version}`,
+                `./rpg/04-modals-and-hud.js?v=${version}`,
+                `./rpg.js?v=${version}`,
+              ]
             : game === "fortress"
-              ? `./fortress.js?v=${version}`
+              ? [`./fortress.js?v=${version}`]
               : game === "defense"
-                ? `./defense.js?v=${version}`
+                ? [`./defense.js?v=${version}`]
                 : partyGames.includes(game)
-                  ? `./party.js?v=${version}`
-                  : `./game.js?v=${version}`;
-        document.body.appendChild(script);
+                  ? [`./party.js?v=${version}`]
+                  : [`./game.js?v=${version}`];
+
+        function loadScriptsInOrder(queue, index = 0) {
+          if (index >= queue.length) return;
+          const script = document.createElement("script");
+          script.async = false;
+          script.src = queue[index];
+          script.onload = () => loadScriptsInOrder(queue, index + 1);
+          document.body.appendChild(script);
+        }
+        loadScriptsInOrder(scripts);
       })();
     </script>
   </body>

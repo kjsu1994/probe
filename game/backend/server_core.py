@@ -90,6 +90,8 @@ class ArenaServer(
         self.local_storage_path = (
             self.default_user_data_dir() / "storage" / "local_storage.json"
         )
+        self.rpg_save_lock = asyncio.Lock()
+        self.local_storage_lock = asyncio.Lock()
         self.next_hub_client_id = 1
         self.running = True
         self.node_id = uuid.uuid4().hex[:10]

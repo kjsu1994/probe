@@ -87,10 +87,14 @@ const appJsFiles = [
   "app/core/ui.js",
   "app/core/context-menu.js",
   "app/widgets/dashboard.js",
+  "app/tools/lan-center/hub-mesh-engine.js",
+  "app/tools/lan-center/p2p-transfer.js",
   "app/tools/lan-center.js",
   "app/tools/game-launcher.js",
   "app/tools/screensaver.js",
   "app/tools/markdown.js",
+  "app/tools/api-tester/request-parsers.js",
+  "app/tools/api-tester/diff-qa-engine.js",
   "app/tools/api-tester.js",
   "app/tools/data-studio.js",
   "app/tools/dev-tools.js",
@@ -270,6 +274,8 @@ const v4Win = {
   GoodEtcUI: { registerTool: () => {}, registerToolAlias: () => {} },
 };
 for (const rel of [
+  "app/tools/api-tester/request-parsers.js",
+  "app/tools/api-tester/diff-qa-engine.js",
   "app/tools/api-tester.js",
   "app/tools/data-studio.js",
   "app/tools/dev-tools.js",

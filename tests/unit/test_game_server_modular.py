@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -77,6 +78,33 @@ class GameServerModularTest(unittest.TestCase):
         )
         self.assertFalse(ok_evil_origin)
         self.assertEqual(status_evil, "403 Forbidden")
+
+    def test_atomic_write_and_backup_recovery_for_saves_and_storage(self) -> None:
+        server = ArenaServer()
+        self.assertIsNotNone(server.rpg_save_lock)
+        self.assertIsNotNone(server.local_storage_lock)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            save_path = Path(tmp) / "rpg_save.json"
+            ArenaServer._atomic_write_json_dict(save_path, {"level": 10, "gold": 500})
+            loaded_v1, recovered_v1 = ArenaServer._read_json_dict_with_backup(save_path)
+            self.assertEqual(loaded_v1, {"level": 10, "gold": 500})
+            self.assertFalse(recovered_v1)
+
+            # Second save writes .bak of v1 before replacing with v2
+            ArenaServer._atomic_write_json_dict(save_path, {"level": 12, "gold": 900})
+            bak_path = save_path.with_name("rpg_save.json.bak")
+            self.assertTrue(bak_path.is_file())
+
+            # Simulate crash/corruption on primary file -> auto-recovers v1 from .bak!
+            save_path.write_text("{corrupted_json", encoding="utf-8")
+            recovered_data, was_recovered = ArenaServer._read_json_dict_with_backup(save_path)
+            self.assertTrue(was_recovered)
+            self.assertEqual(recovered_data, {"level": 10, "gold": 500})
+            # And primary file is healed back to valid JSON
+            healed, was_recovered_again = ArenaServer._read_json_dict_with_backup(save_path)
+            self.assertFalse(was_recovered_again)
+            self.assertEqual(healed, {"level": 10, "gold": 500})
 
 
 if __name__ == "__main__":

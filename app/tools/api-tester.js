@@ -1,8 +1,9 @@
 /* =========================================================================
-   Good ETC Studio OS — API Studio (v4)
-   Features: Direct/Proxy auto-routing, cURL Import/Export, Saved Collections,
-   Auth/Headers/Query/Body tabs, Response size/timing badges, and 1-click
-   Cross-Tool Pipeline to Data Studio / Smart Diff / AI Assistant.
+   Good ETC Studio OS — API Studio UI View & Controller (v5)
+   (Zero-Build Module 3/3: Consumes GoodEtcApiCore & GoodEtcApiEngine)
+   Features: HAR 1.2 / Inspector Snapshot / Postman Drag-and-Drop Import,
+   Direct/Proxy auto-routing, cURL Import/Export, Saved Collections, QA Matrix,
+   and 1-click Cross-Tool Pipeline to Data Studio / Smart Diff / AI Assistant.
    ========================================================================= */
 (function () {
   "use strict";
@@ -10,1672 +11,48 @@
   const App = window.GoodEtcApp;
   const Icons = window.GoodEtcIcons;
   const UI = window.GoodEtcUI;
-  const COLLECTION_KEY = "api_saved_collections_v1";
-
-  function parseKeyValueLines(raw) {
-    const out = {};
-    String(raw || "")
-      .split(/\r?\n/)
-      .forEach((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) return;
-        const sep = trimmed.includes(":")
-          ? ":"
-          : trimmed.includes("=")
-            ? "="
-            : "";
-        if (!sep) return;
-        const idx = trimmed.indexOf(sep);
-        const k = trimmed.slice(0, idx).trim();
-        const v = trimmed.slice(idx + 1).trim();
-        if (k) out[k] = v;
-      });
-    return out;
-  }
-
-  function apiHistorySafeHeaders(headers) {
-    const masked = {};
-    Object.entries(headers || {}).forEach(([k, v]) => {
-      if (/^(authorization|x-api-key|cookie|proxy-authorization)$/i.test(k)) {
-        masked[k] = "***MASKED***";
-      } else {
-        masked[k] = v;
-      }
-    });
-    return masked;
-  }
-
-  function tokenizeShell(input) {
-    const normalized = String(input || "")
-      .replace(/\\\r?\n/g, " ")
-      .replace(/\^\r?\n/g, " ")
-      .trim();
-    const tokens = [];
-    let cur = "";
-    let quote = "";
-    for (let i = 0; i < normalized.length; i += 1) {
-      const ch = normalized[i];
-      if (quote) {
-        if (ch === "\\" && quote === '"' && i + 1 < normalized.length) {
-          cur += normalized[i + 1];
-          i += 1;
-        } else if (ch === quote) {
-          quote = "";
-        } else {
-          cur += ch;
-        }
-      } else if (ch === "'" || ch === '"') {
-        quote = ch;
-      } else if (/\s/.test(ch)) {
-        if (cur) {
-          tokens.push(cur);
-          cur = "";
-        }
-      } else {
-        cur += ch;
-      }
-    }
-    if (cur) tokens.push(cur);
-    return tokens;
-  }
-
-  function parseKeyValuePairs(text) {
-    const pairs = [];
-    String(text || "")
-      .split(/\r?\n/)
-      .forEach((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) return;
-        const eq = trimmed.indexOf("=");
-        const colon = trimmed.indexOf(":");
-        let idx = -1;
-        if (eq > 0 && (colon < 0 || eq < colon)) idx = eq;
-        else if (colon > 0) idx = colon;
-        if (idx <= 0) return;
-        const k = trimmed.slice(0, idx).trim();
-        const v = trimmed.slice(idx + 1).trim();
-        if (k) pairs.push([k, v]);
-      });
-    return pairs;
-  }
-
-  function parseCurlCommand(raw) {
-    const tokens = tokenizeShell(raw);
-    if (!tokens.length) throw new Error("cURL 명령어가 비어 있습니다.");
-    let method = "";
-    let url = "";
-    const headers = {};
-    const dataParts = [];
-    let authType = "none";
-    let bearer = "";
-    let basicUser = "";
-    let basicPass = "";
-
-    for (let i = 0; i < tokens.length; i += 1) {
-      const tok = tokens[i];
-      if (i === 0 && tok.toLowerCase() === "curl") continue;
-      if ((tok === "-X" || tok === "--request") && tokens[i + 1]) {
-        method = tokens[++i].toUpperCase();
-      } else if ((tok === "-H" || tok === "--header") && tokens[i + 1]) {
-        const hdr = tokens[++i];
-        const colon = hdr.indexOf(":");
-        if (colon > 0) {
-          const k = hdr.slice(0, colon).trim();
-          const v = hdr.slice(colon + 1).trim();
-          if (k.toLowerCase() === "authorization" && /^bearer\s+/i.test(v)) {
-            authType = "bearer";
-            bearer = v.replace(/^bearer\s+/i, "").trim();
-          } else {
-            headers[k] = v;
-          }
-        }
-      } else if (tok === "--data-urlencode" && tokens[i + 1]) {
-        const rawPart = tokens[++i];
-        const eq = rawPart.indexOf("=");
-        if (eq > 0) {
-          const k = rawPart.slice(0, eq);
-          const v = rawPart.slice(eq + 1);
-          dataParts.push({
-            raw: `${encodeURIComponent(k)}=${encodeURIComponent(v)}`,
-            isUrlEncoded: true,
-          });
-        } else {
-          dataParts.push({
-            raw: encodeURIComponent(rawPart),
-            isUrlEncoded: true,
-          });
-        }
-      } else if (
-        ["-d", "--data", "--data-raw", "--data-binary"].includes(tok) &&
-        tokens[i + 1]
-      ) {
-        dataParts.push({ raw: tokens[++i], isUrlEncoded: false });
-      } else if ((tok === "-u" || tok === "--user") && tokens[i + 1]) {
-        const pair = tokens[++i];
-        const idx = pair.indexOf(":");
-        authType = "basic";
-        basicUser = idx >= 0 ? pair.slice(0, idx) : pair;
-        basicPass = idx >= 0 ? pair.slice(idx + 1) : "";
-      } else if (tok === "--url" && tokens[i + 1]) {
-        url = tokens[++i];
-      } else if (
-        !tok.startsWith("-") &&
-        !url &&
-        /^(https?:\/\/|[a-z0-9.-]+\.[a-z]{2,})/i.test(tok)
-      ) {
-        url = tok;
-      }
-    }
-
-    if (!url) throw new Error("cURL 명령어에서 요청 URL을 찾지 못했습니다.");
-    const hasJsonPart = dataParts.some((p) => {
-      const t = p.raw.trim();
-      return t.startsWith("{") || t.startsWith("[");
-    });
-    const body =
-      dataParts.length === 1
-        ? dataParts[0].raw
-        : hasJsonPart
-          ? dataParts.map((p) => p.raw).join("\n")
-          : dataParts.map((p) => p.raw).join("&");
-    if (!method) method = body ? "POST" : "GET";
-
-    let cleanUrl = url;
-    const queryLines = [];
-    try {
-      const parsed = new URL(App.normalizeUrl(url));
-      parsed.searchParams.forEach((v, k) => queryLines.push(`${k}=${v}`));
-      if (queryLines.length) {
-        parsed.search = "";
-        cleanUrl = parsed.toString();
-      }
-    } catch (_err) {
-      // keep raw URL
-    }
-
-    return {
-      method,
-      url: cleanUrl,
-      query: queryLines.join("\n"),
-      headers,
-      body,
-      authType,
-      bearer,
-      basicUser,
-      basicPass,
-    };
-  }
-
-  function buildCurlCommand(req) {
-    const esc = (s) => String(s || "").replace(/'/g, "'\\''");
-    let finalUrl = String(req.url || "");
-    if (req.query && String(req.query).trim()) {
-      try {
-        const u = new URL(App.normalizeUrl(finalUrl));
-        parseKeyValuePairs(req.query).forEach(([k, v]) =>
-          u.searchParams.append(k, v),
-        );
-        finalUrl = u.toString();
-      } catch (_err) {
-        // keep original URL
-      }
-    }
-    const parts = [`curl -X ${req.method || "GET"} '${esc(finalUrl)}'`];
-    Object.entries(req.headers || {}).forEach(([k, v]) => {
-      parts.push(`  -H '${esc(`${k}: ${v}`)}'`);
-    });
-    if (req.body) {
-      parts.push(`  --data-raw '${esc(req.body)}'`);
-    }
-    return parts.join(" \\\n");
-  }
-
-  const FORBIDDEN_FETCH_HEADERS =
-    /^(cookie|origin|referer|user-agent|sec-fetch-|sec-ch-ua)/i;
-
-  function shouldPreferProxy(req, canProxy) {
-    if (!canProxy || !req || !req.headers) return false;
-    return Object.keys(req.headers).some((k) =>
-      FORBIDDEN_FETCH_HEADERS.test(String(k || "").trim()),
-    );
-  }
-
-  function hasMaskedHeaderPlaceholder(req) {
-    if (!req || !req.headers) return false;
-    return Object.values(req.headers).some((v) =>
-      /\{\{(cookie|token|secret|auth)[^}]*\}\}|\*\*\*MASKED\*\*\*/i.test(
-        String(v || ""),
-      ),
-    );
-  }
-
-  function formatBytes(bytes) {
-    const b = Number(bytes) || 0;
-    if (b < 1024) return `${b} B`;
-    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  const ALLOWED_REPLAY_METHODS = [
-    "GET",
-    "POST",
-    "PUT",
-    "PATCH",
-    "DELETE",
-    "HEAD",
-    "OPTIONS",
-  ];
-
-  function cloneRequestDraft(draft = {}) {
-    const method = String(draft.method || "GET").toUpperCase();
-    return {
-      method: ALLOWED_REPLAY_METHODS.includes(method) ? method : "GET",
-      url: String(draft.url || ""),
-      query: String(draft.query || ""),
-      headers: String(draft.headers || ""),
-      contentType: String(draft.contentType || ""),
-      bodyType: String(draft.bodyType || "json"),
-      body: String(draft.body || ""),
-      authType: String(draft.authType || "none"),
-      bearerToken: String(draft.bearerToken || ""),
-      basicUser: String(draft.basicUser || ""),
-      basicPass: String(draft.basicPass || ""),
-      includeAuth: draft.includeAuth !== false,
-    };
-  }
-
-  function extractUrlPathSegments(urlStr) {
-    try {
-      const norm = /^https?:\/\//i.test(String(urlStr || "").trim())
-        ? String(urlStr).trim()
-        : `https://${String(urlStr || "").trim()}`;
-      const u = new URL(norm);
-      return u.pathname
-        .split("/")
-        .filter((seg) => seg.length > 0)
-        .map((seg) => {
-          try {
-            return decodeURIComponent(seg);
-          } catch (_e) {
-            return seg;
-          }
-        });
-    } catch (_e) {
-      return [];
-    }
-  }
-
-  function replaceUrlPathSegment(urlStr, index, newVal) {
-    const raw = String(urlStr || "").trim();
-    if (!raw || index < 0) return raw;
-    try {
-      const hasScheme = /^https?:\/\//i.test(raw);
-      const u = new URL(hasScheme ? raw : `https://${raw}`);
-      const segs = u.pathname.split("/").filter((s) => s.length > 0);
-      if (index >= segs.length) return raw;
-      segs[index] = encodeURIComponent(String(newVal ?? "").trim());
-      u.pathname = "/" + segs.join("/");
-      return u.toString();
-    } catch (_e) {
-      return raw;
-    }
-  }
-
-  function setJsonBodyField(rawBody, key, rawVal) {
-    const k = String(key || "").trim();
-    if (!k) throw new Error("수정할 JSON 필드 키를 선택해 주세요.");
-    const parsed = JSON.parse(String(rawBody || "{}"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("JSON 객체 형태의 바디만 필드 편집을 지원합니다.");
-    }
-    const vText = String(rawVal ?? "").trim();
-    let typedVal = vText;
-    if (vText === "true") typedVal = true;
-    else if (vText === "false") typedVal = false;
-    else if (vText === "null") typedVal = null;
-    else if (vText !== "" && /^-?\d+(\.\d+)?$/.test(vText)) {
-      typedVal = Number(vText);
-    }
-    parsed[k] = typedVal;
-    return JSON.stringify(parsed, null, 2);
-  }
-
-  function composeSingleRequest(draft = {}, normalizeUrlFn) {
-    const rawUrl = String(draft.url || "").trim();
-    if (!rawUrl) throw new Error("요청 URL을 입력해주세요.");
-    const norm =
-      typeof normalizeUrlFn === "function"
-        ? normalizeUrlFn(rawUrl)
-        : /^https?:\/\//i.test(rawUrl)
-          ? rawUrl
-          : `https://${rawUrl}`;
-    const url = new URL(norm);
-    parseKeyValuePairs(draft.query || "").forEach(([k, v]) => {
-      url.searchParams.append(k, v);
-    });
-
-    const headers = parseKeyValueLines(draft.headers || "");
-    const ctOverride = String(draft.contentType || "").trim();
-    if (ctOverride) {
-      Object.keys(headers).forEach((k) => {
-        if (k.toLowerCase() === "content-type") delete headers[k];
-      });
-      headers["Content-Type"] = ctOverride;
-    }
-
-    const includeAuth = draft.includeAuth !== false;
-    if (includeAuth) {
-      if (
-        draft.authType === "bearer" &&
-        String(draft.bearerToken || "").trim()
-      ) {
-        headers.Authorization = `Bearer ${String(draft.bearerToken).trim()}`;
-      } else if (draft.authType === "basic") {
-        const creds = `${draft.basicUser || ""}:${draft.basicPass || ""}`;
-        const encoded =
-          App && typeof App.encodeBase64Text === "function"
-            ? App.encodeBase64Text(creds)
-            : btoa(unescape(encodeURIComponent(creds)));
-        headers.Authorization = `Basic ${encoded}`;
-      }
-    } else {
-      Object.keys(headers).forEach((k) => {
-        if (/^(authorization|proxy-authorization|x-api-key|cookie)$/i.test(k)) {
-          delete headers[k];
-        }
-      });
-    }
-
-    const rawMethod = String(draft.method || "GET").toUpperCase();
-    const method = ALLOWED_REPLAY_METHODS.includes(rawMethod)
-      ? rawMethod
-      : "GET";
-    let body = undefined;
-    if (
-      !["GET", "HEAD", "OPTIONS"].includes(method) &&
-      String(draft.body || "").trim()
-    ) {
-      body = String(draft.body);
-      const hasCt = Object.keys(headers).some(
-        (k) => k.toLowerCase() === "content-type",
-      );
-      if (!hasCt) {
-        if (draft.bodyType === "form") {
-          headers["Content-Type"] = "application/x-www-form-urlencoded";
-        } else if (draft.bodyType === "text") {
-          headers["Content-Type"] = "text/plain";
-        } else {
-          headers["Content-Type"] = "application/json";
-        }
-      }
-    }
-    return { method, url: url.toString(), headers, body };
-  }
-
-  // 한도설정
-  const MAX_QA_CANDIDATES = 1000;
-  const MIN_QA_INTERVAL_MS = 0;
-  const DEFAULT_QA_INTERVAL_MS = 0;
-  const QA_PARALLEL_CONCURRENCY = 10;
-
-  function normalizeQaInterval(rawVal) {
-    if (
-      rawVal === undefined ||
-      rawVal === null ||
-      String(rawVal).trim() === ""
-    ) {
-      return DEFAULT_QA_INTERVAL_MS;
-    }
-    const n = Number(rawVal);
-    if (!Number.isFinite(n)) return DEFAULT_QA_INTERVAL_MS;
-    return Math.max(MIN_QA_INTERVAL_MS, Math.floor(n));
-  }
-
-  async function runQaTasks(items, options = {}, workerFn) {
-    const list = Array.isArray(items) ? items : [];
-    const mode =
-      options.executionMode === "parallel" ? "parallel" : "sequential";
-    const intervalMs = normalizeQaInterval(options.intervalMs);
-    const concurrency = Math.max(
-      1,
-      Math.min(
-        QA_PARALLEL_CONCURRENCY,
-        Number(options.concurrency) || QA_PARALLEL_CONCURRENCY,
-      ),
-    );
-    const signal = options.signal;
-    const waitFn =
-      typeof options.waitFn === "function"
-        ? options.waitFn
-        : (ms) => new Promise((r) => setTimeout(r, ms));
-    const results = new Array(list.length);
-
-    if (mode === "parallel") {
-      let nextIdx = 0;
-      const workerCount = Math.min(concurrency, list.length);
-      const workers = Array.from({ length: workerCount }, async () => {
-        while (nextIdx < list.length) {
-          if (signal?.aborted) break;
-          const idx = nextIdx++;
-          results[idx] = await workerFn(list[idx], idx);
-        }
-      });
-      await Promise.all(workers);
-      return results;
-    }
-
-    for (let i = 0; i < list.length; i++) {
-      if (signal?.aborted) break;
-      results[i] = await workerFn(list[i], i);
-      if (intervalMs > 0 && i < list.length - 1 && !signal?.aborted) {
-        await waitFn(intervalMs, signal);
-      }
-    }
-    return results;
-  }
-
-  function parseCandidateValues(rawInput, maxCount = MAX_QA_CANDIDATES) {
-    const limit = Math.max(
-      1,
-      Math.min(MAX_QA_CANDIDATES, Number(maxCount) || MAX_QA_CANDIDATES),
-    );
-    const rawList = Array.isArray(rawInput)
-      ? rawInput
-      : String(rawInput ?? "").split(/[\r\n,]+/);
-    const unique = [];
-    const seen = new Set();
-    for (const item of rawList) {
-      const v = String(item ?? "").trim();
-      if (!v || seen.has(v)) continue;
-      seen.add(v);
-      unique.push(v);
-    }
-    const truncatedCount = Math.max(0, unique.length - limit);
-    return {
-      values: unique.slice(0, limit),
-      truncatedCount,
-    };
-  }
-
-  function buildCandidateComparisonRequests(
-    baselineDraft = {},
-    options = {},
-    normalizeUrlFn,
-  ) {
-    const base = cloneRequestDraft(baselineDraft);
-    const rawUrl = String(base.url || "").trim();
-    if (!rawUrl) {
-      throw new Error("기준 요청 URL을 먼저 입력해 주세요.");
-    }
-    const targetType = options.targetType === "path" ? "path" : "query";
-    const { values, truncatedCount } = parseCandidateValues(
-      options.values,
-      MAX_QA_CANDIDATES,
-    );
-    if (!values.length) {
-      throw new Error("비교할 후보 값을 1개 이상 입력해 주세요.");
-    }
-    const intervalMs = normalizeQaInterval(options.intervalMs);
-
-    const segs = extractUrlPathSegments(rawUrl);
-    const pathIndex = Number(options.pathIndex);
-    const queryKey = String(options.queryKey || "").trim();
-
-    if (targetType === "path") {
-      if (
-        !Number.isInteger(pathIndex) ||
-        pathIndex < 0 ||
-        pathIndex >= segs.length
-      ) {
-        throw new Error("치환할 경로 세그먼트를 선택해 주세요.");
-      }
-    } else if (!queryKey) {
-      throw new Error("비교할 쿼리 파라미터 키를 입력해 주세요.");
-    }
-
-    const items = values.map((val, idx) => {
-      const draft = cloneRequestDraft(base);
-      let label = "";
-      let targetKey = "";
-
-      if (targetType === "path") {
-        draft.url = replaceUrlPathSegment(draft.url, pathIndex, val);
-        targetKey = `path[${pathIndex}]`;
-        label = `경로[${pathIndex}]=${val}`;
-      } else {
-        targetKey = queryKey;
-        label = `${queryKey}=${val}`;
-        try {
-          const norm =
-            typeof normalizeUrlFn === "function"
-              ? normalizeUrlFn(draft.url)
-              : /^https?:\/\//i.test(draft.url)
-                ? draft.url
-                : `https://${draft.url}`;
-          const u = new URL(norm);
-          u.searchParams.delete(queryKey);
-          draft.url = u.toString();
-        } catch (_e) {
-          // keep draft.url as-is; composeSingleRequest will validate
-        }
-        const filteredPairs = parseKeyValuePairs(draft.query || "").filter(
-          ([k]) => k !== queryKey,
-        );
-        filteredPairs.push([queryKey, val]);
-        draft.query = filteredPairs.map(([k, v]) => `${k}=${v}`).join("\n");
-      }
-
-      const request = composeSingleRequest(draft, normalizeUrlFn);
-      return {
-        index: idx,
-        label,
-        targetType,
-        targetKey,
-        value: val,
-        draft,
-        request,
-      };
-    });
-
-    return {
-      items,
-      intervalMs,
-      truncatedCount,
-    };
-  }
-
-  const COMPAT_CONTENT_TYPE_SHORT = {
-    "": "원본",
-    "application/json": "json",
-    "application/x-www-form-urlencoded": "form",
-    "text/plain": "text",
-  };
-
-  function buildCompatibilityMatrixRequests(
-    baselineDraft = {},
-    options = {},
-    normalizeUrlFn,
-  ) {
-    const base = cloneRequestDraft(baselineDraft);
-    const rawUrl = String(base.url || "").trim();
-    if (!rawUrl) {
-      throw new Error("기준 요청 URL을 먼저 입력해 주세요.");
-    }
-    const rawMethods = Array.isArray(options.methods) ? options.methods : [];
-    const methods = [];
-    const seenMethods = new Set();
-    for (const m of rawMethods) {
-      const upper = String(m || "")
-        .trim()
-        .toUpperCase();
-      if (!ALLOWED_REPLAY_METHODS.includes(upper) || seenMethods.has(upper)) {
-        continue;
-      }
-      seenMethods.add(upper);
-      methods.push(upper);
-    }
-    if (!methods.length) {
-      throw new Error("비교할 HTTP 메서드를 1개 이상 선택해 주세요.");
-    }
-
-    const rawCts = Array.isArray(options.contentTypes)
-      ? options.contentTypes
-      : [""];
-    const contentTypes = [];
-    const seenCts = new Set();
-    for (const ct of rawCts) {
-      const val = String(ct ?? "").trim();
-      if (seenCts.has(val)) continue;
-      seenCts.add(val);
-      contentTypes.push(val);
-    }
-    if (!contentTypes.length) contentTypes.push("");
-
-    const rawAuthModes = Array.isArray(options.authModes)
-      ? options.authModes
-      : [true];
-    const authModes = [];
-    const seenAuth = new Set();
-    for (const a of rawAuthModes) {
-      const b = Boolean(a);
-      if (seenAuth.has(b)) continue;
-      seenAuth.add(b);
-      authModes.push(b);
-    }
-    if (!authModes.length) authModes.push(true);
-
-    const intervalMs = normalizeQaInterval(options.intervalMs);
-
-    const combos = [];
-    for (const method of methods) {
-      for (const contentType of contentTypes) {
-        for (const includeAuth of authModes) {
-          combos.push({ method, contentType, includeAuth });
-        }
-      }
-    }
-
-    const totalCombinations = combos.length;
-    const truncatedCount = Math.max(0, totalCombinations - MAX_QA_CANDIDATES);
-    const selected = combos.slice(0, MAX_QA_CANDIDATES);
-
-    const items = selected.map((combo, idx) => {
-      const draft = cloneRequestDraft({
-        ...base,
-        method: combo.method,
-        contentType: combo.contentType,
-        includeAuth: combo.includeAuth,
-      });
-      const request = composeSingleRequest(draft, normalizeUrlFn);
-      const ctLabel =
-        COMPAT_CONTENT_TYPE_SHORT[combo.contentType] || combo.contentType;
-      const authLabel = combo.includeAuth ? "Auth" : "NoAuth";
-      return {
-        index: idx,
-        label: `${combo.method} · ${ctLabel} · ${authLabel}`,
-        method: combo.method,
-        contentType: combo.contentType,
-        includeAuth: combo.includeAuth,
-        draft,
-        request,
-      };
-    });
-
-    return {
-      items,
-      intervalMs,
-      truncatedCount,
-      totalCombinations,
-    };
-  }
-
-  function hasJsonKeyPath(obj, pathStr) {
-    if (obj === null || typeof obj !== "object")
-      return { found: false, type: "" };
-    const clean = String(pathStr || "")
-      .trim()
-      .replace(/^\$\.?/, "");
-    if (!clean) return { found: false, type: "" };
-    const parts = clean.split(".").filter(Boolean);
-    if (!parts.length) return { found: false, type: "" };
-    let cur = obj;
-    for (const part of parts) {
-      if (cur === null || typeof cur !== "object") {
-        return { found: false, type: "" };
-      }
-      if (Array.isArray(cur)) {
-        const idx = Number(part);
-        if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) {
-          return { found: false, type: "" };
-        }
-        cur = cur[idx];
-      } else if (Object.prototype.hasOwnProperty.call(cur, part)) {
-        cur = cur[part];
-      } else {
-        return { found: false, type: "" };
-      }
-    }
-    const valType =
-      cur === null ? "null" : Array.isArray(cur) ? "array" : typeof cur;
-    return { found: true, type: valType };
-  }
-
-  function parseExpectationSpecs(rawInput, maxCount = 20) {
-    const limit = Math.max(1, Math.min(20, Number(maxCount) || 20));
-    const rawList = Array.isArray(rawInput)
-      ? rawInput
-      : String(rawInput ?? "").split(/[\r\n,]+/);
-    const out = [];
-    const seen = new Set();
-    for (const item of rawList) {
-      const s = String(item ?? "").trim();
-      if (!s || seen.has(s)) continue;
-      seen.add(s);
-      out.push(s);
-      if (out.length >= limit) break;
-    }
-    return out;
-  }
-
-  function evaluateResponseExpectations(response = {}, expectationsInput) {
-    const specs = parseExpectationSpecs(expectationsInput);
-    const bodyText = String(response?.body ?? "");
-    const rawHeaders =
-      response?.headers && typeof response.headers === "object"
-        ? response.headers
-        : {};
-    const lowerHeaders = {};
-    Object.entries(rawHeaders).forEach(([k, v]) => {
-      lowerHeaders[
-        String(k || "")
-          .trim()
-          .toLowerCase()
-      ] = String(v ?? "");
-    });
-
-    let parsedJson = null;
-    let isJson = false;
-    try {
-      const trimmed = bodyText.trim();
-      if (trimmed && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
-        parsedJson = JSON.parse(trimmed);
-        isJson = parsedJson !== null && typeof parsedJson === "object";
-      }
-    } catch (_e) {
-      isJson = false;
-    }
-
-    const items = specs.map((spec) => {
-      const headerMatch = spec.match(/^(?:header|h)\s*:\s*(.+)$/i);
-      if (headerMatch) {
-        const expr = headerMatch[1].trim();
-        const eqIdx = expr.indexOf("=");
-        if (eqIdx > 0) {
-          const hk = expr.slice(0, eqIdx).trim().toLowerCase();
-          const hv = expr.slice(eqIdx + 1).trim();
-          const actual = lowerHeaders[hk];
-          const matched =
-            typeof actual === "string" &&
-            actual.toLowerCase().includes(hv.toLowerCase());
-          return {
-            raw: spec,
-            scope: "header",
-            matched,
-            statusLabel: matched ? "포함" : "미포함",
-            detail: matched
-              ? `응답 헤더 '${hk}'에 기대 값 포함`
-              : typeof actual === "string"
-                ? `응답 헤더 '${hk}'에 '${hv}' 미포함`
-                : `응답 헤더 '${hk}' 없음`,
-          };
-        }
-        const hk = expr.toLowerCase();
-        const matched = Object.prototype.hasOwnProperty.call(lowerHeaders, hk);
-        return {
-          raw: spec,
-          scope: "header",
-          matched,
-          statusLabel: matched ? "포함" : "미포함",
-          detail: matched ? `응답 헤더 '${hk}' 존재` : `응답 헤더 '${hk}' 없음`,
-        };
-      }
-
-      const jsonMatch = spec.match(/^(?:json\s*:\s*|\$\.)(.+)$/i);
-      if (jsonMatch) {
-        const pathExpr = jsonMatch[1].trim();
-        if (!isJson) {
-          return {
-            raw: spec,
-            scope: "json",
-            matched: false,
-            statusLabel: "미포함",
-            detail: "응답 본문이 JSON 형식이 아님",
-          };
-        }
-        const res = hasJsonKeyPath(parsedJson, pathExpr);
-        return {
-          raw: spec,
-          scope: "json",
-          matched: res.found,
-          statusLabel: res.found ? "포함" : "미포함",
-          detail: res.found
-            ? `JSON 키 '${pathExpr}' 존재 (${res.type})`
-            : `JSON 키 '${pathExpr}' 없음`,
-        };
-      }
-
-      // Smart plain mode: check JSON key path first if JSON, otherwise body substring
-      if (isJson && /^[A-Za-z0-9_$.-]+$/.test(spec)) {
-        const res = hasJsonKeyPath(parsedJson, spec);
-        if (res.found) {
-          return {
-            raw: spec,
-            scope: "json",
-            matched: true,
-            statusLabel: "포함",
-            detail: `JSON 키 '${spec}' 존재 (${res.type})`,
-          };
-        }
-      }
-
-      const bodyMatched = bodyText.includes(spec);
-      return {
-        raw: spec,
-        scope: "body",
-        matched: bodyMatched,
-        statusLabel: bodyMatched ? "포함" : "미포함",
-        detail: bodyMatched
-          ? "응답 본문에 문자열 포함"
-          : "응답 본문(및 JSON 키)에 미포함",
-      };
-    });
-
-    const passedCount = items.filter((it) => it.matched).length;
-    const failedCount = items.length - passedCount;
-    const allPassed = items.length > 0 && failedCount === 0;
-    const summaryText = !items.length
-      ? "검증 조건 없음"
-      : failedCount === 0
-        ? `기대 검증 ${passedCount}/${items.length} 포함`
-        : `기대 검증 ${passedCount}/${items.length} (미포함 ${failedCount}건)`;
-
-    return {
-      total: items.length,
-      passedCount,
-      failedCount,
-      allPassed,
-      items,
-      summaryText,
-    };
-  }
-
-  function suggestExpectationSpecsFromResponse(response = {}, maxKeys = 4) {
-    const limit = Math.max(1, Math.min(8, Number(maxKeys) || 4));
-    const specs = [];
-    const bodyText = String(response?.body ?? "").trim();
-    const rawHeaders =
-      response?.headers && typeof response.headers === "object"
-        ? response.headers
-        : {};
-    const lowerHeaders = {};
-    Object.entries(rawHeaders).forEach(([k, v]) => {
-      lowerHeaders[
-        String(k || "")
-          .trim()
-          .toLowerCase()
-      ] = String(v ?? "");
-    });
-
-    if (bodyText && bodyText.startsWith("{")) {
-      try {
-        const parsed = JSON.parse(bodyText);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          const priority = [
-            "success",
-            "ok",
-            "code",
-            "status",
-            "message",
-            "msg",
-            "data",
-            "result",
-            "items",
-            "user",
-            "id",
-          ];
-          const allKeys = Object.keys(parsed);
-          const ordered = [
-            ...priority.filter((k) => allKeys.includes(k)),
-            ...allKeys.filter((k) => !priority.includes(k)),
-          ];
-          ordered.slice(0, limit).forEach((k) => specs.push(k));
-        }
-      } catch (_e) {
-        // non-JSON body
-      }
-    }
-
-    const ct = lowerHeaders["content-type"] || "";
-    if (ct.toLowerCase().includes("json")) {
-      specs.push("header:content-type=json");
-    } else if (ct.toLowerCase().includes("html")) {
-      specs.push("header:content-type=html");
-    }
-    return specs;
-  }
-
-  function suggestQaCandidateValues(currentVal = "") {
-    const cur = String(currentVal ?? "").trim();
-    const out = [];
-    const pushUniq = (v) => {
-      const s = String(v ?? "").trim();
-      if (s && !out.includes(s)) out.push(s);
-    };
-
-    if (!cur) {
-      return ["1", "2", "0", "invalid"];
-    }
-    if (/^-?\d+$/.test(cur)) {
-      const n = Number(cur);
-      if (Number.isSafeInteger(n)) {
-        if (n > 0) pushUniq(n - 1);
-        pushUniq(n);
-        pushUniq(n + 1);
-        pushUniq(0);
-        pushUniq(-1);
-        pushUniq(999999);
-        return out;
-      }
-    }
-    if (
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        cur,
-      )
-    ) {
-      pushUniq(cur);
-      pushUniq("00000000-0000-0000-0000-000000000000");
-      pushUniq("invalid-uuid");
-      return out;
-    }
-    if (/^(true|false)$/i.test(cur)) {
-      return ["true", "false", "invalid"];
-    }
-    const low = cur.toLowerCase();
-    const stateGroups = [
-      ["open", "pending", "closed"],
-      ["active", "inactive", "pending"],
-      ["ko", "en", "ja"],
-      ["asc", "desc"],
-    ];
-    for (const grp of stateGroups) {
-      if (grp.includes(low)) {
-        grp.forEach(pushUniq);
-        pushUniq("invalid_value");
-        return out;
-      }
-    }
-    pushUniq(cur);
-    pushUniq(`${cur}_test`);
-    pushUniq("invalid_value");
-    return out;
-  }
-
-  function tryPrettyBody(raw) {
-    const text = String(raw ?? "");
-    try {
-      const parsed = JSON.parse(text);
-      return { isJson: true, parsed, pretty: JSON.stringify(parsed, null, 2) };
-    } catch (_e) {
-      return { isJson: false, parsed: null, pretty: text };
-    }
-  }
-
-  function flattenJsonFields(obj, prefix = "", out = {}, depth = 0) {
-    if (depth > 6 || obj === null || typeof obj !== "object") {
-      if (prefix) out[prefix] = JSON.stringify(obj);
-      return out;
-    }
-    if (Array.isArray(obj)) {
-      out[prefix || "$"] = `[Array(${obj.length})]`;
-      obj.slice(0, 20).forEach((item, idx) => {
-        flattenJsonFields(item, `${prefix}[${idx}]`, out, depth + 1);
-      });
-      return out;
-    }
-    const keys = Object.keys(obj);
-    if (!keys.length && prefix) {
-      out[prefix] = "{}";
-      return out;
-    }
-    keys.forEach((k) => {
-      const nextKey = prefix ? `${prefix}.${k}` : k;
-      const val = obj[k];
-      if (val !== null && typeof val === "object") {
-        flattenJsonFields(val, nextKey, out, depth + 1);
-      } else {
-        out[nextKey] = JSON.stringify(val);
-      }
-    });
-    return out;
-  }
-
-  function formatSignedBytes(delta) {
-    if (delta === 0) return "0 B";
-    const sign = delta > 0 ? "+" : "-";
-    return `${sign}${formatBytes(Math.abs(delta))}`;
-  }
-
-  function compareApiResponses(baseline, current) {
-    const baseBody = String(baseline?.body ?? "");
-    const currBody = String(current?.body ?? "");
-    const enc = new TextEncoder();
-    const baselineBytes = enc.encode(baseBody).length;
-    const currentBytes = enc.encode(currBody).length;
-    const sizeDelta = currentBytes - baselineBytes;
-
-    const baseStatus = Number(baseline?.status ?? 0);
-    const currStatus = Number(current?.status ?? 0);
-    const statusChanged = baseStatus !== currStatus;
-
-    const baseFmt = tryPrettyBody(baseBody);
-    const currFmt = tryPrettyBody(currBody);
-    const jsonDiff = {
-      comparable: baseFmt.isJson && currFmt.isJson,
-      added: [],
-      removed: [],
-      changed: [],
-    };
-    if (jsonDiff.comparable) {
-      const baseMap = flattenJsonFields(baseFmt.parsed);
-      const currMap = flattenJsonFields(currFmt.parsed);
-      const allKeys = Array.from(
-        new Set([...Object.keys(baseMap), ...Object.keys(currMap)]),
-      ).sort();
-      allKeys.forEach((key) => {
-        const inBase = Object.prototype.hasOwnProperty.call(baseMap, key);
-        const inCurr = Object.prototype.hasOwnProperty.call(currMap, key);
-        if (!inBase && inCurr) {
-          jsonDiff.added.push({ key, current: currMap[key] });
-        } else if (inBase && !inCurr) {
-          jsonDiff.removed.push({ key, baseline: baseMap[key] });
-        } else if (baseMap[key] !== currMap[key]) {
-          jsonDiff.changed.push({
-            key,
-            baseline: baseMap[key],
-            current: currMap[key],
-          });
-        }
-      });
-    }
-
-    const baseLines = baseFmt.pretty.split(/\r?\n/);
-    const currLines = currFmt.pretty.split(/\r?\n/);
-    const maxLen = Math.max(baseLines.length, currLines.length);
-    let diffLineCount = 0;
-    const sideBySide = [];
-    for (let i = 0; i < Math.min(maxLen, 300); i += 1) {
-      const left = i < baseLines.length ? baseLines[i] : "";
-      const right = i < currLines.length ? currLines[i] : "";
-      const changed = left !== right;
-      if (changed) diffLineCount += 1;
-      sideBySide.push({ line: i + 1, left, right, changed });
-    }
-
-    const fieldChanges =
-      jsonDiff.added.length + jsonDiff.removed.length + jsonDiff.changed.length;
-    const summaryParts = [
-      `상태 ${baseStatus || "-"} → ${currStatus || "-"}`,
-      `크기 ${formatBytes(baselineBytes)} → ${formatBytes(currentBytes)} (${formatSignedBytes(sizeDelta)})`,
-    ];
-    if (jsonDiff.comparable) {
-      summaryParts.push(
-        fieldChanges > 0 ? `필드 차이 ${fieldChanges}건` : "JSON 필드 동일",
-      );
-    } else {
-      summaryParts.push(
-        diffLineCount > 0 ? `변경 줄 ${diffLineCount}줄` : "본문 동일",
-      );
-    }
-
-    const baseHdrMap = {};
-    const currHdrMap = {};
-    const normResHdrs = (hdrs, out) => {
-      Object.entries(hdrs || {}).forEach(([k, v]) => {
-        const lk = String(k || "")
-          .trim()
-          .toLowerCase();
-        if (!lk) return;
-        out[lk] = /^(set-cookie|authorization|x-api-key|cookie)$/i.test(lk)
-          ? "***MASKED***"
-          : String(v ?? "");
-      });
-    };
-    normResHdrs(baseline?.headers, baseHdrMap);
-    normResHdrs(current?.headers, currHdrMap);
-    const headerDiff = { added: [], removed: [], changed: [] };
-    const allHdrKeys = Array.from(
-      new Set([...Object.keys(baseHdrMap), ...Object.keys(currHdrMap)]),
-    ).sort();
-    allHdrKeys.forEach((k) => {
-      const inB = Object.prototype.hasOwnProperty.call(baseHdrMap, k);
-      const inC = Object.prototype.hasOwnProperty.call(currHdrMap, k);
-      if (!inB && inC)
-        headerDiff.added.push({ key: k, current: currHdrMap[k] });
-      else if (inB && !inC)
-        headerDiff.removed.push({ key: k, baseline: baseHdrMap[k] });
-      else if (baseHdrMap[k] !== currHdrMap[k]) {
-        headerDiff.changed.push({
-          key: k,
-          baseline: baseHdrMap[k],
-          current: currHdrMap[k],
-        });
-      }
-    });
-
-    return {
-      baselineStatus: baseStatus,
-      currentStatus: currStatus,
-      statusChanged,
-      baselineBytes,
-      currentBytes,
-      sizeDelta,
-      sizeDeltaLabel: formatSignedBytes(sizeDelta),
-      baselinePretty: baseFmt.pretty,
-      currentPretty: currFmt.pretty,
-      jsonDiff,
-      headerDiff,
-      sideBySide,
-      diffLineCount,
-      identical: !statusChanged && baseBody === currBody,
-      summaryText: summaryParts.join(" · "),
-    };
-  }
-
-  function formatCompareHistoryMarkdown(baselineSnap, historyList = []) {
-    const baseMethod =
-      baselineSnap?.req?.method || baselineSnap?.draft?.method || "GET";
-    const baseUrl =
-      baselineSnap?.req?.url || baselineSnap?.draft?.url || "(미지정)";
-    const baseStatus = baselineSnap?.result?.status ?? "-";
-    const lines = [
-      "# Good ETC API 단건 비교 리포트",
-      "",
-      `- **기준 요청(Baseline)**: \`${baseMethod} ${baseUrl}\` (HTTP ${baseStatus})`,
-      `- **비교 건수**: ${historyList.length}건`,
-      "",
-      "| # | 요청 | Auth | 상태 | 크기 변화 | 요약 |",
-      "| --- | --- | --- | --- | --- | --- |",
-    ];
-    historyList.forEach((item, idx) => {
-      const method = item.req?.method || "GET";
-      const url = item.req?.url || "";
-      const auth = item.includeAuth === false ? "제외" : "포함";
-      const st = `${item.cmp?.baselineStatus ?? "-"} → ${item.cmp?.currentStatus ?? "-"}`;
-      const sz = item.cmp?.sizeDeltaLabel || "0 B";
-      const sum = String(item.cmp?.summaryText || "").replace(/\|/g, "\\|");
-      lines.push(
-        `| ${historyList.length - idx} | \`${method} ${url}\` | ${auth} | ${st} | ${sz} | ${sum} |`,
-      );
-    });
-    return lines.join("\n");
-  }
-
-  function normalizeExternalRequest(d = {}, normalizeUrlFn) {
-    const rawMethod = String(d.method || "GET")
-      .trim()
-      .toUpperCase();
-    const method = ALLOWED_REPLAY_METHODS.includes(rawMethod)
-      ? rawMethod
-      : "GET";
-    const rawUrl = String(d.url || "").trim();
-    let cleanUrl = rawUrl;
-    const queryLines = [];
-    if (rawUrl) {
-      try {
-        const normalized =
-          typeof normalizeUrlFn === "function"
-            ? normalizeUrlFn(rawUrl)
-            : /^https?:\/\//i.test(rawUrl)
-              ? rawUrl
-              : `https://${rawUrl}`;
-        const parsed = new URL(normalized);
-        parsed.searchParams.forEach((v, k) => queryLines.push(`${k}=${v}`));
-        if (queryLines.length) {
-          parsed.search = "";
-          cleanUrl = parsed.toString();
-        }
-      } catch (_err) {
-        // keep raw URL
-      }
-    }
-
-    let rawHdrLines = [];
-    if (
-      d.headers &&
-      typeof d.headers === "object" &&
-      !Array.isArray(d.headers)
-    ) {
-      rawHdrLines = Object.entries(d.headers).map(([k, v]) => `${k}: ${v}`);
-    } else {
-      rawHdrLines = String(d.headers || "").split(/\r?\n/);
-    }
-
-    const keptHeaders = [];
-    let authType = "none";
-    let bearer = "";
-    let basicUser = "";
-    let basicPass = "";
-    let contentType = "";
-    let hasMaskedHeader = Boolean(d.headers_masked);
-
-    for (const line of rawHdrLines) {
-      const trimmed = String(line || "").trim();
-      if (!trimmed) continue;
-      const colon = trimmed.indexOf(":");
-      if (colon > 0) {
-        const k = trimmed.slice(0, colon).trim();
-        const v = trimmed.slice(colon + 1).trim();
-        const lowK = k.toLowerCase();
-        if (lowK === "content-length" || lowK === "host") continue;
-        if (/\{\{[^}]+\}\}|\*\*\*MASKED\*\*\*/i.test(v)) {
-          hasMaskedHeader = true;
-        }
-        if (lowK === "content-type") contentType = v.toLowerCase();
-        if (lowK === "authorization" && /^bearer\s+/i.test(v)) {
-          authType = "bearer";
-          bearer = v.replace(/^bearer\s+/i, "").trim();
-          continue;
-        }
-        if (lowK === "authorization" && /^basic\s+/i.test(v)) {
-          const b64 = v.replace(/^basic\s+/i, "").trim();
-          try {
-            const decoded =
-              App && typeof App.decodeBase64Text === "function"
-                ? App.decodeBase64Text(b64)
-                : decodeURIComponent(escape(atob(b64)));
-            const idx = decoded.indexOf(":");
-            authType = "basic";
-            basicUser = idx >= 0 ? decoded.slice(0, idx) : decoded;
-            basicPass = idx >= 0 ? decoded.slice(idx + 1) : "";
-            continue;
-          } catch (_e) {
-            // keep raw Authorization header if not valid base64
-          }
-        }
-      }
-      keptHeaders.push(trimmed);
-    }
-
-    let bodyStr = "";
-    if (d.body !== null && d.body !== undefined) {
-      if (typeof d.body === "object") {
-        try {
-          bodyStr = JSON.stringify(d.body, null, 2);
-        } catch (_e) {
-          bodyStr = String(d.body);
-        }
-      } else {
-        bodyStr = String(d.body);
-      }
-    }
-    const trimmedBody = bodyStr.trim();
-    let bodyType = "json";
-    if (contentType.includes("x-www-form-urlencoded")) {
-      bodyType = "form";
-    } else if (
-      contentType.includes("json") ||
-      trimmedBody.startsWith("{") ||
-      trimmedBody.startsWith("[")
-    ) {
-      bodyType = "json";
-    } else if (trimmedBody) {
-      bodyType = "text";
-    }
-
-    return {
-      method,
-      url: cleanUrl,
-      query: queryLines.join("\n"),
-      headers: keptHeaders.join("\n"),
-      bodyType,
-      body: bodyStr,
-      authType,
-      bearer,
-      basicUser,
-      basicPass,
-      hasMaskedHeader,
-    };
-  }
-
-  function buildAiAnalysisPrompt({
-    req,
-    reqMeta,
-    result,
-    error,
-    formattedBody,
-    compareSummary,
-    fallbackMethod = "GET",
-    fallbackUrl = "",
-    fallbackMode = "auto",
-    fallbackAuth = "none",
-    fallbackBodyType = "json",
-  } = {}) {
-    const safeReqHeaders = req ? apiHistorySafeHeaders(req.headers || {}) : {};
-    const reqHeaderLines = Object.entries(safeReqHeaders)
-      .map(([k, v]) => `${k}: ${v}`)
-      .join("\n");
-
-    const reqBodyFormatted = req?.body ? tryPrettyBody(req.body).pretty : "";
-    const resText = error
-      ? `요청 실패: ${error}`
-      : String(formattedBody || result?.body || "");
-
-    const sections = [
-      "다음 API 요청과 응답 전체를 함께 분석해 주세요.",
-      "- 오류/실패가 있다면 요청(메서드, URL, 쿼리, 헤더, 인증, 바디)과 응답(상태 코드, 헤더, 본문)을 대조해 정확한 원인과 수정 방법을 알려주세요.",
-      "- 정상 응답이라면 요청 의도, 응답 데이터 구조 요약, 잠재적 개선 사항을 정리해 주세요.",
-      "",
-      "=== [요청 (Request)] ===",
-      `Method & URL: ${req ? `${req.method} ${req.url}` : `${fallbackMethod} ${fallbackUrl}`}`,
-      `Mode / Auth / BodyType: ${reqMeta?.mode || fallbackMode} / ${reqMeta?.authType || fallbackAuth} / ${reqMeta?.bodyType || fallbackBodyType}`,
-    ];
-    if (reqMeta?.query) {
-      sections.push(`[Query Params]\n${reqMeta.query}`);
-    }
-    sections.push(
-      `[Request Headers (민감 값 마스킹)]\n${reqHeaderLines || "(없음)"}`,
-    );
-    sections.push(
-      `[Request Body]\n${reqBodyFormatted ? reqBodyFormatted.slice(0, 4000) : "(없음)"}`,
-    );
-
-    sections.push("", "=== [응답 (Response)] ===");
-    if (result) {
-      sections.push(
-        `Status: HTTP ${result.status} ${result.statusText || ""} (${result.elapsed ?? 0}ms, ${result.via || "Direct"})`,
-      );
-      const safeResHeaders = apiHistorySafeHeaders(result.headers || {});
-      Object.keys(safeResHeaders).forEach((k) => {
-        if (/^set-cookie$/i.test(k)) safeResHeaders[k] = "***MASKED***";
-      });
-      const resHeaderLines = Object.entries(safeResHeaders)
-        .map(([k, v]) => `${k}: ${v}`)
-        .join("\n");
-      sections.push(
-        `[Response Headers (민감 값 마스킹)]\n${resHeaderLines ? resHeaderLines.slice(0, 2000) : "(없음)"}`,
-      );
-      sections.push(
-        `[Response Body]\n${resText ? resText.slice(0, 5000) : "(빈 응답 본문)"}`,
-      );
-    } else if (error) {
-      sections.push("Status: 요청 실패 (네트워크/CORS/프록시 오류)");
-      sections.push(`[Error]\n${error}`);
-    } else if (resText.trim()) {
-      sections.push(`[Response Body]\n${resText.slice(0, 5000)}`);
-    } else {
-      sections.push("(아직 전송하지 않음 — 요청 구성 자체를 검토해 주세요)");
-    }
-
-    if (compareSummary) {
-      sections.push("", "=== [기준 응답과 비교 요약] ===", compareSummary);
-    }
-    return sections.join("\n");
-  }
-
-  function isLocalHostName(host) {
-    const h = String(host || "").toLowerCase();
-    return (
-      h === "localhost" ||
-      h === "127.0.0.1" ||
-      h === "::1" ||
-      h.endsWith(".local") ||
-      /^10\./.test(h) ||
-      /^192\.168\./.test(h) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-    );
-  }
-
-  function auditApiExchange(req, result) {
-    const findings = [];
-    const add = (severity, category, title, evidence, remediation, owasp) => {
-      findings.push({
-        severity,
-        category,
-        title,
-        evidence,
-        remediation,
-        owasp,
-      });
-    };
-    let parsedUrl = null;
-    try {
-      parsedUrl = new URL(req.url);
-    } catch (_e) {
-      // ignore invalid URL
-    }
-    const isHttps = parsedUrl?.protocol === "https:";
-    const isHttp = parsedUrl?.protocol === "http:";
-    const isLocal = isLocalHostName(parsedUrl?.hostname || "");
-
-    if (isHttp) {
-      if (isLocal) {
-        add(
-          "info",
-          "전송 보안",
-          "로컬/사설 HTTP 개발 환경 요청",
-          `현재 요청 프로토콜이 HTTP(${parsedUrl.hostname})입니다.`,
-          "운영 배포 시 HTTPS(TLS 1.2+) 및 HSTS를 반드시 적용하세요.",
-          "A02:2021 Cryptographic Failures",
-        );
-      } else {
-        add(
-          "high",
-          "전송 보안",
-          "외부 호스트에 암호화되지 않은 HTTP 통신 사용",
-          `평문 HTTP 요청: ${parsedUrl.hostname}`,
-          "HTTPS로 전환하고 HTTP→HTTPS 리다이렉트를 적용하세요.",
-          "A02:2021 Cryptographic Failures",
-        );
-      }
-    }
-
-    if (parsedUrl?.search) {
-      const risky = [];
-      const keyRe =
-        /(^|[_\-.])(pass(word|wd)?|pwd|secret|token|access_?token|refresh_?token|api_?key|apikey|auth|session_?id|jsessionid)($|[_\-.])/i;
-      parsedUrl.searchParams.forEach((_v, k) => {
-        if (keyRe.test(k) && !risky.includes(k)) risky.push(k);
-      });
-      if (risky.length) {
-        add(
-          "high",
-          "정보 노출",
-          `URL 쿼리스트링에 민감 파라미터 포함 (${risky.join(", ")})`,
-          "URL 파라미터는 서버 액세스 로그·브라우저 히스토리에 평문 기록될 수 있습니다.",
-          "비밀번호·토큰·API 키는 POST Body 또는 Authorization 헤더로 전달하세요.",
-          "A02:2021 Cryptographic Failures",
-        );
-      }
-    }
-
-    const respHdrs = {};
-    Object.entries(result?.headers || {}).forEach(([k, v]) => {
-      respHdrs[String(k || "").toLowerCase()] = String(v ?? "");
-    });
-    const ct = (respHdrs["content-type"] || "").toLowerCase();
-    const isHtml = ct.includes("html");
-
-    if (isHttps && !respHdrs["strict-transport-security"]) {
-      add(
-        "medium",
-        "보안 헤더",
-        "Strict-Transport-Security (HSTS) 헤더 누락",
-        "HTTPS 응답에 HSTS 헤더가 설정되지 않았습니다.",
-        "Strict-Transport-Security: max-age=31536000; includeSubDomains 헤더를 추가하세요.",
-        "A05:2021 Security Misconfiguration",
-      );
-    }
-    if (
-      (respHdrs["x-content-type-options"] || "").toLowerCase() !== "nosniff"
-    ) {
-      add(
-        "low",
-        "보안 헤더",
-        "X-Content-Type-Options: nosniff 헤더 누락",
-        "브라우저 MIME 스니핑으로 인한 콘텐츠 해석 오류 위험이 있습니다.",
-        "X-Content-Type-Options: nosniff 헤더를 모든 응답에 추가하세요.",
-        "A05:2021 Security Misconfiguration",
-      );
-    }
-    if (isHtml) {
-      const csp = respHdrs["content-security-policy"] || "";
-      if (!csp) {
-        add(
-          "medium",
-          "보안 헤더",
-          "Content-Security-Policy (CSP) 헤더 누락",
-          "HTML 응답에 CSP 정책이 없습니다.",
-          "default-src 'self' 기반 CSP 정책 적용을 권장합니다.",
-          "A03:2021 Injection / XSS 방어",
-        );
-      } else if (
-        csp.toLowerCase().includes("'unsafe-inline'") ||
-        csp.toLowerCase().includes("'unsafe-eval'")
-      ) {
-        add(
-          "medium",
-          "보안 헤더",
-          "CSP에 'unsafe-inline' 또는 'unsafe-eval' 포함",
-          csp.slice(0, 140),
-          "nonce 또는 hash 기반 CSP로 강화하세요.",
-          "A03:2021 Injection / XSS 방어",
-        );
-      }
-      if (
-        !respHdrs["x-frame-options"] &&
-        !csp.toLowerCase().includes("frame-ancestors")
-      ) {
-        add(
-          "medium",
-          "보안 헤더",
-          "클릭재킹 방어 헤더(X-Frame-Options / frame-ancestors) 누락",
-          "외부 사이트 iframe 삽입 공격에 노출될 수 있습니다.",
-          "X-Frame-Options: SAMEORIGIN 또는 CSP frame-ancestors 'self'를 설정하세요.",
-          "A05:2021 Security Misconfiguration",
-        );
-      }
-    }
-
-    const disclosed = [];
-    ["server", "x-powered-by", "x-aspnet-version"].forEach((h) => {
-      if (respHdrs[h] && (/\d+\.\d+/.test(respHdrs[h]) || h !== "server")) {
-        disclosed.push(`${h}: ${respHdrs[h]}`);
-      }
-    });
-    if (disclosed.length) {
-      add(
-        "low",
-        "정보 노출",
-        "서버/프레임워크 버전 정보 헤더 노출",
-        disclosed.join(", "),
-        "웹서버·프레임워크 설정에서 Server 버전 및 X-Powered-By 헤더를 제거하세요.",
-        "A05:2021 Security Misconfiguration",
-      );
-    }
-
-    const acao = respHdrs["access-control-allow-origin"] || "";
-    const acac = (
-      respHdrs["access-control-allow-credentials"] || ""
-    ).toLowerCase();
-    if (acao === "*" && acac === "true") {
-      add(
-        "high",
-        "CORS 정책",
-        "위험한 CORS 조합 (Allow-Origin: * + Allow-Credentials: true)",
-        "모든 출처에서 인증 자격증명 요청이 허용되도록 잘못 설정되었습니다.",
-        "Access-Control-Allow-Origin을 신뢰된 특정 도메인으로 제한하세요.",
-        "A05:2021 Security Misconfiguration",
-      );
-    } else if (acao.toLowerCase() === "null") {
-      add(
-        "medium",
-        "CORS 정책",
-        "CORS에서 'null' 출처 허용",
-        "Access-Control-Allow-Origin: null 설정이 감지되었습니다.",
-        "명시적인 신뢰 도메인 화이트리스트만 허용하세요.",
-        "A05:2021 Security Misconfiguration",
-      );
-    }
-
-    // Passive Set-Cookie flag check (never stores raw cookie values)
-    const rawCookie = respHdrs["set-cookie"] || "";
-    if (rawCookie) {
-      rawCookie
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .forEach((line) => {
-          const parts = line.split(";").map((p) => p.trim());
-          const cname = (parts[0] || "").split("=")[0].trim() || "cookie";
-          const attrs = parts.slice(1).map((a) => a.toLowerCase());
-          const hasHttpOnly = attrs.includes("httponly");
-          const hasSecure = attrs.includes("secure");
-          const hasSameSite = attrs.some((a) => a.startsWith("samesite="));
-          const isSess = /(sess|auth|token|jwt|sid|csrf|login)/i.test(cname);
-          if (!hasHttpOnly) {
-            add(
-              isSess ? "high" : "medium",
-              "쿠키 보안",
-              `쿠키 '${cname}'에 HttpOnly 속성 누락`,
-              "XSS 발생 시 스크립트에서 쿠키에 접근할 수 있습니다.",
-              `'${cname}' 쿠키에 HttpOnly 플래그를 추가하세요.`,
-              "A07:2021 Identification and Authentication Failures",
-            );
-          }
-          if (!hasSecure) {
-            add(
-              isHttps ? "high" : "info",
-              "쿠키 보안",
-              `쿠키 '${cname}'에 Secure 속성 누락`,
-              isHttps
-                ? "HTTPS 응답 쿠키에 Secure 플래그가 누락되었습니다."
-                : "HTTPS 운영 배포 시 Secure 플래그가 필수입니다.",
-              `'${cname}' 쿠키에 Secure 속성을 설정하세요.`,
-              "A02:2021 Cryptographic Failures",
-            );
-          }
-          if (!hasSameSite) {
-            add(
-              isSess ? "medium" : "low",
-              "쿠키 보안",
-              `쿠키 '${cname}'에 SameSite 속성 누락`,
-              "CSRF 방어를 위해 SameSite 지정이 권장됩니다.",
-              `'${cname}' 쿠키에 SameSite=Lax 또는 Strict를 지정하세요.`,
-              "A01:2021 Broken Access Control",
-            );
-          }
-        });
-    }
-
-    // Error / stack trace leakage check
-    const bodyStr = String(result?.body || "").slice(0, 16000);
-    const leakPatterns = [
-      ["Python Traceback 노출", /Traceback \(most recent call last\):/i],
-      [
-        "Java/Spring 스택트레이스 노출",
-        /\b(java\.lang\.\w+Exception|org\.springframework\.|at\s+[\w$.]+\([\w$]+\.java:\d+\))/,
-      ],
-      [
-        "SQL 오류 메시지 노출",
-        /(SQLSTATE\[\w+\]|You have an error in your SQL syntax|ORA-\d{4,5}:|PSQLException|MySqlException|sqlite3\.OperationalError)/i,
-      ],
-      [
-        ".NET 예외 스택 노출",
-        /(System\.\w+Exception:|Server Error in '\/' Application)/i,
-      ],
-      [
-        "Node/Express 스택트레이스 노출",
-        /at\s+\S+\s+\((?:\/|[A-Za-z]:\\)[^\n)]+\.(?:js|ts):\d+:\d+\)/,
-      ],
-    ];
-    for (const [label, re] of leakPatterns) {
-      if (re.test(bodyStr)) {
-        add(
-          "high",
-          "정보 노출",
-          label,
-          `HTTP ${result.status} 응답 본문에 내부 스택트레이스/오류 상세가 노출되었습니다.`,
-          "운영 환경에서 디버그 모드를 끄고 일반화된 오류 응답만 반환하세요.",
-          "A05:2021 Security Misconfiguration",
-        );
-        break;
-      }
-    }
-
-    const order = { high: 0, medium: 1, low: 2, info: 3 };
-    const penalty = { high: 18, medium: 10, low: 4, info: 0 };
-    findings.sort(
-      (a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9),
-    );
-    const counts = { high: 0, medium: 0, low: 0, info: 0 };
-    let score = 100;
-    findings.forEach((f) => {
-      counts[f.severity] = (counts[f.severity] || 0) + 1;
-      score -= penalty[f.severity] || 0;
-    });
-    score = Math.max(0, Math.min(100, score));
-    const grade =
-      counts.high >= 2 || score < 50
-        ? "F"
-        : counts.high === 1 || score < 65
-          ? "D"
-          : score < 78
-            ? "C"
-            : score < 90
-              ? "B"
-              : "A";
-    return { score, grade, counts, findings };
-  }
+  const Core = window.GoodEtcApiCore;
+  const Engine = window.GoodEtcApiEngine;
+
+  const {
+    COLLECTION_KEY,
+    parseKeyValueLines,
+    apiHistorySafeHeaders,
+    parseKeyValuePairs,
+    parseCurlCommand,
+    buildCurlCommand,
+    shouldPreferProxy,
+    hasMaskedHeaderPlaceholder,
+    formatBytes,
+    cloneRequestDraft,
+    extractUrlPathSegments,
+    replaceUrlPathSegment,
+    setJsonBodyField,
+    composeSingleRequest,
+    normalizeExternalRequest,
+    parseHarOrCollectionPayload,
+  } = Core;
+
+  const {
+    MAX_QA_CANDIDATES,
+    MIN_QA_INTERVAL_MS,
+    DEFAULT_QA_INTERVAL_MS,
+    QA_PARALLEL_CONCURRENCY,
+    normalizeQaInterval,
+    runQaTasks,
+    parseCandidateValues,
+    buildCandidateComparisonRequests,
+    buildCompatibilityMatrixRequests,
+    parseExpectationSpecs,
+    evaluateResponseExpectations,
+    suggestExpectationSpecsFromResponse,
+    suggestQaCandidateValues,
+    tryPrettyBody,
+    compareApiResponses,
+    formatCompareHistoryMarkdown,
+    buildAiAnalysisPrompt,
+    auditApiExchange,
+  } = Engine;
 
   UI.registerTool({
     id: "api",
@@ -1711,6 +88,7 @@
           </div>
           <div class="bridge-bar">
             <button type="button" class="btn btn-sm" id="btn-api-clone-toggle" title="현재 요청을 복제해 필드 수정 후 단건 재전송 및 기준 응답과 비교">${Icons.svg("diff", "svg-ic-sm")} 요청 복제 · 비교</button>
+            <button type="button" class="btn btn-sm" id="btn-api-import-toggle" title="내장 인스펙터 HAR(.har), 시나리오 스냅샷(.json), Postman v2.1 컬렉션 일괄 가져오기">${Icons.svg("folder", "svg-ic-sm")} HAR · 컬렉션 가져오기</button>
             <button type="button" class="btn btn-sm" id="btn-api-curl-toggle">${Icons.svg("terminal", "svg-ic-sm")} cURL 붙여넣기</button>
             <button type="button" class="btn btn-sm" id="btn-api-curl-copy">${Icons.svg("copy", "svg-ic-sm")} cURL 복사</button>
             <button type="button" class="btn btn-sm btn-bridge" id="btn-api-save-col">${Icons.svg("bookmark", "svg-ic-sm")} 요청 저장</button>
@@ -1852,6 +230,29 @@
           </details>
         </div>
 
+                <div id="api-import-drawer" class="pane-box hidden anim-panel" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div class="pane-head" style="flex-wrap:wrap;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>📂 HAR 1.2 · 인스펙터 스냅샷 · Postman 컬렉션 일괄 가져오기</strong>
+              <span class="badge badge-info">시나리오 스텝 & 기준 응답 자동 연동</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;padding:3px 8px;border:1px solid var(--border);border-radius:6px;">
+                <input type="checkbox" id="chk-api-import-api-only" checked /> 정적 리소스(이미지·CSS·폰트) 제외
+              </label>
+              <button type="button" class="btn btn-sm" id="btn-api-import-pick">파일 선택 (.har / .json)</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-api-import-apply">컬렉션에 추가</button>
+              <button type="button" class="btn btn-sm" id="btn-api-import-close">닫기</button>
+            </div>
+          </div>
+          <input type="file" id="api-import-file" accept=".har,.json,application/json" class="hidden" />
+          <div id="api-import-dropzone" style="border:1.5px dashed var(--border);border-radius:10px;padding:14px;text-align:center;background:var(--surface-2);cursor:pointer;transition:border-color 0.15s ease, background 0.15s ease;">
+            <div style="font-weight:700;font-size:13px;margin-bottom:3px;">여기에 <code>.har</code> 또는 인스펙터 <code>.json</code> 파일을 끌어다 놓거나 클릭해 선택하세요</div>
+            <div class="muted" style="font-size:11.5px;">인스펙터에서 내보낸 HAR/스냅샷은 캡처 당시의 응답까지 <strong>기준 응답(Baseline)</strong>으로 함께 복원되어 즉시 회귀 QA 비교가 가능합니다.</div>
+          </div>
+          <textarea id="api-import-text" class="field is-mono" style="min-height:100px;font-size:11.5px;" placeholder="또는 HAR / 인스펙터 스냅샷 / Postman v2.1 JSON 원문을 여기에 직접 붙여넣으세요..."></textarea>
+        </div>
+
         <div id="api-curl-drawer" class="pane-box hidden anim-panel" style="padding:12px;">
           <div class="pane-head">
             <strong>cURL 명령어 자동 파싱</strong>
@@ -1918,10 +319,16 @@
               <textarea id="api-body" class="field is-mono" placeholder='{"key":"value"}'></textarea>
             </div>
             <div data-rpane="collections" class="api-req-pane hidden anim-panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span class="badge">자주 쓰는 요청 컬렉션 (로컬 저장)</span>
-                <button type="button" class="btn btn-sm btn-primary" id="btn-api-save-col-inline">+ 현재 요청 저장</button>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="badge" id="api-col-count-badge">저장된 컬렉션 (0)</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm" id="btn-api-col-import-inline" title="HAR(.har) 또는 스냅샷(.json) 파일 가져오기">📂 가져오기</button>
+                  <button type="button" class="btn btn-sm" id="btn-api-col-export" title="저장된 컬렉션 전체를 JSON 파일로 백업">📤 백업</button>
+                  <button type="button" class="btn btn-sm btn-danger" id="btn-api-col-clear" title="저장된 컬렉션 전체 비우기">비우기</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-api-save-col-inline">+ 현재 요청 저장</button>
+                </div>
               </div>
+              <input id="api-col-search" class="field" style="min-height:32px;padding:4px 10px;font-size:12px;" placeholder="이름 · URL · 시나리오 스텝(#) 빠른 검색..." />
               <div id="api-col-list" class="api-history-list"></div>
             </div>
             <div data-rpane="history" class="api-req-pane hidden anim-panel">
@@ -3381,6 +1788,143 @@
         }
       };
 
+      // HTTP Method Badge Color Helper
+      function methodBadgeClass(method) {
+        const m = String(method || "GET").toUpperCase();
+        if (m === "GET") return "badge-ok";
+        if (m === "POST") return "badge-info";
+        if (m === "PUT" || m === "PATCH") return "badge-warn";
+        if (m === "DELETE") return "badge-danger";
+        return "";
+      }
+
+      // HAR / Snapshot / Postman Collection Importer
+      const importDrawer = root.querySelector("#api-import-drawer");
+      const importFileEl = root.querySelector("#api-import-file");
+      const importDropEl = root.querySelector("#api-import-dropzone");
+      const importTextEl = root.querySelector("#api-import-text");
+      const importApiOnlyChk = root.querySelector("#chk-api-import-api-only");
+      const colSearchEl = root.querySelector("#api-col-search");
+      const colCountBadgeEl = root.querySelector("#api-col-count-badge");
+      const tabCollectionsBtn = root.querySelector('[data-rtab="collections"]');
+
+      function importCollectionFromText(rawJsonText, sourceLabel = "파일") {
+        const trimmed = String(rawJsonText || "").trim();
+        if (!trimmed) {
+          UI.showToast("가져올 HAR 또는 JSON 내용이 비어 있습니다.", "warn");
+          return;
+        }
+        try {
+          const parsedRes = parseHarOrCollectionPayload(
+            trimmed,
+            App.normalizeUrl,
+            {
+              excludeStatic: importApiOnlyChk ? importApiOnlyChk.checked : true,
+              maxItems: 120,
+            },
+          );
+          if (!parsedRes.items.length) {
+            UI.showToast(
+              parsedRes.skippedStatic > 0
+                ? `API 요청이 없습니다 (정적 리소스 ${parsedRes.skippedStatic}건 제외됨). 체크 해제 후 다시 시도해 보세요.`
+                : "가져올 수 있는 HTTP 요청 항목이 없습니다.",
+              "warn",
+            );
+            return;
+          }
+          const existing = loadCollections();
+          const merged = [...parsedRes.items, ...existing].slice(0, 120);
+          saveCollections(merged);
+          renderCollections();
+          switchReqTab("collections");
+          importDrawer?.classList.add("hidden");
+          if (importTextEl) importTextEl.value = "";
+
+          // Auto-load the first imported request (with baseline response if available!) for immediate workflow continuity
+          const first = parsedRes.items[0];
+          loadCollectionEntryIntoEditor(first, { silentToast: true });
+
+          const fmtLabel =
+            parsedRes.format === "har-1.2"
+              ? "HAR 1.2"
+              : parsedRes.format === "inspector-snapshot"
+                ? "인스펙터 스냅샷"
+                : parsedRes.format === "postman-v2.1"
+                  ? "Postman v2.1"
+                  : "컬렉션 JSON";
+          const skipNote =
+            parsedRes.skippedStatic > 0
+              ? ` (정적 리소스 ${parsedRes.skippedStatic}건 자동 제외)`
+              : "";
+          UI.showToast(
+            `${sourceLabel}에서 ${fmtLabel} 요청 ${parsedRes.items.length}건을 컬렉션으로 가져왔습니다!${skipNote}`,
+            "success",
+          );
+        } catch (err) {
+          UI.showToast(`가져오기 실패: ${err.message}`, "warn");
+        }
+      }
+
+      function handleImportFileObj(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          importCollectionFromText(String(reader.result || ""), file.name);
+          if (importFileEl) importFileEl.value = "";
+        };
+        reader.readAsText(file, "utf-8");
+      }
+
+      root
+        .querySelector("#btn-api-import-toggle")
+        ?.addEventListener("click", () => {
+          curlDrawer?.classList.add("hidden");
+          importDrawer?.classList.toggle("hidden");
+        });
+      root
+        .querySelector("#btn-api-col-import-inline")
+        ?.addEventListener("click", () => {
+          importDrawer?.classList.remove("hidden");
+          importFileEl?.click();
+        });
+      root
+        .querySelector("#btn-api-import-close")
+        ?.addEventListener("click", () => {
+          importDrawer?.classList.add("hidden");
+        });
+      root
+        .querySelector("#btn-api-import-pick")
+        ?.addEventListener("click", () => {
+          importFileEl?.click();
+        });
+      importDropEl?.addEventListener("click", () => importFileEl?.click());
+      importDropEl?.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        importDropEl.style.borderColor = "var(--accent, #10b981)";
+      });
+      importDropEl?.addEventListener("dragleave", () => {
+        importDropEl.style.borderColor = "var(--border)";
+      });
+      importDropEl?.addEventListener("drop", (e) => {
+        e.preventDefault();
+        importDropEl.style.borderColor = "var(--border)";
+        const file =
+          e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleImportFileObj(file);
+      });
+      importFileEl?.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleImportFileObj(file);
+      });
+      root
+        .querySelector("#btn-api-import-apply")
+        ?.addEventListener("click", () => {
+          importCollectionFromText(
+            importTextEl ? importTextEl.value : "",
+            "붙여넣은 JSON",
+          );
+        });
+
       // Saved Collections
       function loadCollections() {
         const list = App.storage.getJson(COLLECTION_KEY, []);
@@ -3389,6 +1933,59 @@
 
       function saveCollections(list) {
         App.storage.setJson(COLLECTION_KEY, list);
+      }
+
+      function loadCollectionEntryIntoEditor(
+        item,
+        { silentToast = false, autoSend = false } = {},
+      ) {
+        if (!item) return;
+        if (item.baselineResponse && Number(item.baselineResponse.status) > 0) {
+          root._apiApplyExternalRequest({
+            method: item.method || "GET",
+            url: item.url || "",
+            headers: item.headers || {},
+            body: item.body || "",
+            baseline_response: item.baselineResponse,
+          });
+          if (item.query) {
+            queryEl.value = item.query;
+            updateReqTabBadges();
+          }
+        } else {
+          applyLoadedRequest(
+            {
+              method: item.method || "GET",
+              url: item.url || "",
+              query: item.query || "",
+              headers: item.headers || {},
+              bodyType: item.bodyType || "json",
+              body: item.body || "",
+              authType: item.authType || "none",
+              bearer: "",
+              basicUser: item.basicUser || "",
+              basicPass: "",
+            },
+            { autoSwitchTab: !autoSend },
+          );
+        }
+        if (!silentToast) {
+          const authHint =
+            authTypeEl.value !== "none" ||
+            hasMaskedHeaderPlaceholder({ headers: item.headers || {} })
+              ? " (마스킹된 인증 토큰은 필요 시 실제 값으로 교체하세요)"
+              : "";
+          const baseNote = item.baselineResponse
+            ? ` · 기준 응답(HTTP ${item.baselineResponse.status}) 복원됨`
+            : "";
+          UI.showToast(
+            `'${item.name}' 요청을 불러왔습니다${baseNote}.${authHint}`,
+            "info",
+          );
+        }
+        if (autoSend) {
+          sendBtn.click();
+        }
       }
 
       async function saveCurrentToCollection() {
@@ -3405,9 +2002,10 @@
         );
         if (!name || !name.trim()) return;
         const list = loadCollections();
-        list.unshift({
+        const entry = {
           id: `col_${Date.now()}`,
           name: name.trim(),
+          group: "",
           method: methodEl.value,
           url: rawUrl,
           query: queryEl.value,
@@ -3416,8 +2014,23 @@
           body: bodyEl.value,
           authType: authTypeEl.value,
           basicUser: authTypeEl.value === "basic" ? basicUserEl.value : "",
-        });
-        saveCollections(list.slice(0, 30));
+        };
+        if (
+          lastResponse &&
+          lastResponse.result &&
+          Number(lastResponse.result.status) > 0
+        ) {
+          entry.baselineResponse = {
+            status: lastResponse.result.status,
+            statusText: lastResponse.result.statusText || "",
+            headers: apiHistorySafeHeaders(lastResponse.result.headers || {}),
+            body: String(lastResponse.result.body || "").slice(0, 120000),
+            elapsed: Number(lastResponse.result.elapsed) || 0,
+            via: lastResponse.result.via || "Saved",
+          };
+        }
+        list.unshift(entry);
+        saveCollections(list.slice(0, 120));
         renderCollections();
         switchReqTab("collections");
         UI.showToast(`'${name.trim()}' 요청을 저장했습니다.`, "success");
@@ -3427,19 +2040,86 @@
       root.querySelector("#btn-api-save-col-inline").onclick =
         saveCurrentToCollection;
 
+      root
+        .querySelector("#btn-api-col-export")
+        ?.addEventListener("click", () => {
+          const list = loadCollections();
+          if (!list.length) {
+            UI.showToast("내보낼 저장된 컬렉션이 없습니다.", "warn");
+            return;
+          }
+          const blob = new Blob([JSON.stringify(list, null, 2)], {
+            type: "application/json;charset=utf-8",
+          });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `good-etc-api-collection-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          UI.showToast(
+            `컬렉션 ${list.length}건을 JSON 파일로 백업했습니다.`,
+            "success",
+          );
+        });
+
+      root
+        .querySelector("#btn-api-col-clear")
+        ?.addEventListener("click", async () => {
+          const list = loadCollections();
+          if (!list.length) return;
+          const ok = UI.showConfirm
+            ? await UI.showConfirm(
+                "컬렉션 전체 비우기",
+                `저장된 요청 ${list.length}건을 모두 삭제할까요?`,
+              )
+            : true;
+          if (!ok) return;
+          saveCollections([]);
+          renderCollections();
+          UI.showToast("저장된 요청 컬렉션을 비웠습니다.", "info");
+        });
+
+      colSearchEl?.addEventListener("input", () => renderCollections());
+
       function renderCollections() {
         const list = loadCollections();
+        if (colCountBadgeEl) {
+          colCountBadgeEl.textContent = `저장된 컬렉션 (${list.length})`;
+        }
+        if (tabCollectionsBtn) {
+          tabCollectionsBtn.textContent = list.length
+            ? `저장됨 (${list.length})`
+            : "저장됨";
+        }
         if (!list.length) {
-          colListEl.innerHTML = `<div class="todo-empty">저장된 요청 프리셋이 없습니다. 상단 '요청 저장'으로 자주 쓰는 API를 등록해 보세요.</div>`;
+          colListEl.innerHTML = `<div class="todo-empty">저장된 요청이 없습니다. 상단 <strong>'HAR · 컬렉션 가져오기'</strong>로 인스펙터 HAR/스냅샷을 한 번에 불러오거나 <strong>'요청 저장'</strong>으로 등록해 보세요.</div>`;
           return;
         }
-        colListEl.innerHTML = list
+        const q = (colSearchEl ? colSearchEl.value : "").trim().toLowerCase();
+        const indexed = list
+          .map((c, idx) => ({ c, idx }))
+          .filter(({ c }) => {
+            if (!q) return true;
+            const hay =
+              `${c.method || ""} ${c.name || ""} ${c.group || ""} ${c.url || ""}`.toLowerCase();
+            return hay.includes(q);
+          });
+
+        if (!indexed.length) {
+          colListEl.innerHTML = `<div class="todo-empty">검색어와 일치하는 컬렉션 항목이 없습니다.</div>`;
+          return;
+        }
+
+        colListEl.innerHTML = indexed
           .map(
-            (c, idx) => `
-          <div class="api-history-row">
-            <span class="badge badge-ok">${App.escapeHtml(c.method)}</span>
-            <code title="${App.escapeHtml(c.url)}"><strong>${App.escapeHtml(c.name)}</strong> · ${App.escapeHtml(c.url)}</code>
+            ({ c, idx }) => `
+          <div class="api-history-row" style="gap:6px;">
+            <span class="badge ${methodBadgeClass(c.method)}">${App.escapeHtml(c.method)}</span>
+            ${c.group ? `<span class="badge" title="시나리오 스텝 / 폴더">#${App.escapeHtml(String(c.group).slice(0, 18))}</span>` : ""}
+            <code title="${App.escapeHtml(c.url)}" style="flex:1;min-width:0;"><strong>${App.escapeHtml(c.name)}</strong> · ${App.escapeHtml(c.url)}</code>
+            ${c.baselineResponse ? `<span class="badge" title="캡처된 기준 응답 포함 (HTTP ${c.baselineResponse.status})">기준 ${c.baselineResponse.status}</span>` : ""}
             <button type="button" class="btn btn-sm" data-col-load="${idx}">불러오기</button>
+            <button type="button" class="btn btn-sm btn-primary" data-col-run="${idx}" title="불러온 뒤 즉시 전송">▶</button>
             <button type="button" class="btn btn-sm btn-icon btn-ghost" data-col-del="${idx}" title="삭제">${Icons.svg("trash", "svg-ic-sm")}</button>
           </div>
         `,
@@ -3448,30 +2128,16 @@
         colListEl.querySelectorAll("[data-col-load]").forEach((btn) => {
           btn.onclick = () => {
             const item = list[Number(btn.dataset.colLoad)];
-            if (!item) return;
-            applyLoadedRequest(
-              {
-                method: item.method || "GET",
-                url: item.url || "",
-                query: item.query || "",
-                headers: item.headers || {},
-                bodyType: item.bodyType || "json",
-                body: item.body || "",
-                authType: item.authType || "none",
-                bearer: "",
-                basicUser: item.basicUser || "",
-                basicPass: "",
-              },
-              { autoSwitchTab: true },
-            );
-            const authHint =
-              authTypeEl.value !== "none"
-                ? " (보안상 토큰/비밀번호는 다시 입력해 주세요)"
-                : "";
-            UI.showToast(
-              `'${item.name}' 프리셋을 불러왔습니다.${authHint}`,
-              "info",
-            );
+            loadCollectionEntryIntoEditor(item, { autoSend: false });
+          };
+        });
+        colListEl.querySelectorAll("[data-col-run]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = list[Number(btn.dataset.colRun)];
+            loadCollectionEntryIntoEditor(item, {
+              silentToast: true,
+              autoSend: true,
+            });
           };
         });
         colListEl.querySelectorAll("[data-col-del]").forEach((btn) => {
@@ -3500,10 +2166,11 @@
         histListEl.innerHTML = list
           .map(
             (h, idx) => `
-          <div class="api-history-row">
-            <span class="badge badge-info">${App.escapeHtml(h.method)}</span>
-            <code title="${App.escapeHtml(h.url)}">${App.escapeHtml(h.url)}</code>
+          <div class="api-history-row" style="gap:6px;">
+            <span class="badge ${methodBadgeClass(h.method)}">${App.escapeHtml(h.method)}</span>
+            <code title="${App.escapeHtml(h.url)}" style="flex:1;min-width:0;">${App.escapeHtml(h.url)}</code>
             <button type="button" class="btn btn-sm" data-hist-load="${idx}">불러오기</button>
+            <button type="button" class="btn btn-sm btn-primary" data-hist-run="${idx}" title="불러온 뒤 즉시 재전송">▶</button>
           </div>
         `,
           )
@@ -3524,6 +2191,24 @@
               { autoSwitchTab: true },
             );
             UI.showToast("히스토리 요청을 불러왔습니다.", "info");
+          };
+        });
+        histListEl.querySelectorAll("[data-hist-run]").forEach((btn) => {
+          btn.onclick = () => {
+            const item = list[Number(btn.dataset.histRun)];
+            if (!item) return;
+            applyLoadedRequest(
+              {
+                method: item.method || "GET",
+                url: item.url || "",
+                query: "",
+                headers: item.headers || {},
+                body: item.body || "",
+                authType: "none",
+              },
+              { autoSwitchTab: false },
+            );
+            sendBtn.click();
           };
         });
       }
@@ -4390,29 +3075,5 @@
     },
   });
 
-  window.GoodEtcApi = {
-    parseKeyValueLines,
-    apiHistorySafeHeaders,
-    parseCurlCommand,
-    buildCurlCommand,
-    cloneRequestDraft,
-    extractUrlPathSegments,
-    replaceUrlPathSegment,
-    setJsonBodyField,
-    composeSingleRequest,
-    parseCandidateValues,
-    buildCandidateComparisonRequests,
-    buildCompatibilityMatrixRequests,
-    runQaTasks,
-    parseExpectationSpecs,
-    evaluateResponseExpectations,
-    suggestExpectationSpecsFromResponse,
-    suggestQaCandidateValues,
-    shouldPreferProxy,
-    hasMaskedHeaderPlaceholder,
-    compareApiResponses,
-    formatCompareHistoryMarkdown,
-    normalizeExternalRequest,
-    buildAiAnalysisPrompt,
-  };
+  window.GoodEtcApi = Object.assign(window.GoodEtcApi || {}, Core, Engine);
 })();

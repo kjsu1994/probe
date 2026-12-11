@@ -2,13 +2,41 @@ const fs = require("fs");
 const path = require("path");
 
 const rootDir = path.resolve(__dirname, "..");
-const rpgPath = path.join(rootDir, "game", "rpg.js");
+const rpgModuleFiles = [
+  path.join(rootDir, "game", "rpg", "01-shell-and-items.js"),
+  path.join(rootDir, "game", "rpg", "02-world-and-quests.js"),
+  path.join(rootDir, "game", "rpg", "03-progression-and-combat.js"),
+  path.join(rootDir, "game", "rpg", "04-modals-and-hud.js"),
+  path.join(rootDir, "game", "rpg.js"),
+];
 const homePath = path.join(rootDir, "index.html");
+const gameIndexPath = path.join(rootDir, "game", "index.html");
 const readmePath = path.join(rootDir, "README.md");
 const gameReadmePath = path.join(rootDir, "game", "README.md");
 
-const rpg = fs.readFileSync(rpgPath, "utf8");
+const rpg = rpgModuleFiles
+  .map((filePath) => {
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`Missing RPG module file: ${filePath}`);
+    }
+    const src = fs.readFileSync(filePath, "utf8");
+    new Function(src);
+    return src;
+  })
+  .join("\n");
 const home = fs.readFileSync(homePath, "utf8");
+const gameIndex = fs.readFileSync(gameIndexPath, "utf8");
+[
+  "01-shell-and-items.js",
+  "02-world-and-quests.js",
+  "03-progression-and-combat.js",
+  "04-modals-and-hud.js",
+  "./rpg.js",
+].forEach((name) => {
+  if (!gameIndex.includes(name)) {
+    throw new Error(`game/index.html missing RPG loader entry: ${name}`);
+  }
+});
 const readme = fs.readFileSync(readmePath, "utf8");
 const gameReadme = fs.readFileSync(gameReadmePath, "utf8");
 
