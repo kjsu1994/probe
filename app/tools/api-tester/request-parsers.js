@@ -631,11 +631,16 @@
 
     // Case 1: Good ETC Inspector Scenario Snapshot v1
     if (
+      parsed.schema === "goodetc.inspector.snapshot.v1" ||
       parsed.format === "good-etc-inspector-snapshot-v1" ||
-      (Array.isArray(parsed.entries) && !parsed.log)
+      ((Array.isArray(parsed.requests) || Array.isArray(parsed.entries)) &&
+        !parsed.log)
     ) {
       format = "inspector-snapshot";
-      for (const ent of parsed.entries || []) {
+      const snapEntries = Array.isArray(parsed.requests)
+        ? parsed.requests
+        : parsed.entries || [];
+      for (const ent of snapEntries) {
         if (!ent || typeof ent !== "object") continue;
         const mime = String(ent.mime_type || "");
         if (excludeStatic && isLikelyStaticHarEntry(ent.url, mime)) {
@@ -733,7 +738,9 @@
               req.url,
               items.length + 1,
             ),
-            group: String(entry._action_label || entry.pageref || "").trim(),
+            group: String(
+              entry._action_label || entry.comment || entry.pageref || "",
+            ).trim(),
             baselineResponse:
               status > 0
                 ? {

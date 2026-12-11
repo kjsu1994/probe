@@ -544,7 +544,7 @@ class BrowserHostHelpersTest(unittest.TestCase):
             "response_body": '{"ok":true}',
         }
 
-        har = build_har_v12([sample], page_title="Login Flow", mask_sensitive=True)
+        har = build_har_v12([sample], page_url="https://example.com/login", mask_sensitive=True)
         self.assertEqual(har["log"]["version"], "1.2")
         self.assertEqual(len(har["log"]["entries"]), 1)
         har_entry = har["log"]["entries"][0]
@@ -559,20 +559,17 @@ class BrowserHostHelpersTest(unittest.TestCase):
 
         snap = build_scenario_snapshot(
             [sample],
-            actions=[{"id": "act_login", "label": '🖱 클릭: "로그인"'}],
-            ws_connections=[{"request_id": "ws_1", "url": "wss://api.example.com/ws", "status": "open"}],
-            ws_frames=[{"seq": 1, "request_id": "ws_1", "direction": "recv", "payload": '{"ping":1}'}],
+            [{"id": "act_login", "label": '🖱 클릭: "로그인"'}],
+            [{"seq": 1, "request_id": "ws_1", "direction": "recv", "payload": '{"ping":1}'}],
             page_url="https://example.com/login",
-            page_title="Login",
             mask_sensitive=True,
         )
-        self.assertEqual(snap["format"], "good-etc-inspector-snapshot-v1")
-        self.assertEqual(len(snap["entries"]), 1)
+        self.assertEqual(snap["schema"], "goodetc.inspector.snapshot.v1")
+        self.assertEqual(len(snap["requests"]), 1)
         self.assertEqual(
-            snap["entries"][0]["request_headers"]["Authorization"],
+            snap["requests"][0]["request_headers"]["Authorization"],
             "{{auth_token}}",
         )
-        self.assertEqual(len(snap["ws_connections"]), 1)
         self.assertEqual(len(snap["ws_frames"]), 1)
 
 
