@@ -349,9 +349,7 @@ def _normalize_history_url(url: str) -> str:
         parsed = urlparse(raw)
         scheme = (parsed.scheme or "").lower()
         netloc = (parsed.netloc or "").lower()
-        path = parsed.path or ""
-        if path == "/":
-            path = ""
+        path = (parsed.path or "").rstrip("/")
         query = f"?{parsed.query}" if parsed.query else ""
         if scheme and netloc:
             return f"{scheme}://{netloc}{path}{query}"
