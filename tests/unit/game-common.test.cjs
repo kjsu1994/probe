@@ -70,10 +70,10 @@ test("buildGameWsUrl builds ws:// for LAN hosts and wss:// for HTTPS cloud hosts
   );
   assert.equal(
     lanGame.buildGameWsUrl(
-      new URLSearchParams({ server: "https://probe.onrender.com" }),
+      new URLSearchParams({ server: "https://probe-jxe0.onrender.com" }),
       "/hub",
     ),
-    "wss://probe.onrender.com/hub",
+    "wss://probe-jxe0.onrender.com/hub",
   );
 
   const pagesGame = loadGameCommon(
@@ -81,7 +81,7 @@ test("buildGameWsUrl builds ws:// for LAN hosts and wss:// for HTTPS cloud hosts
   );
   assert.equal(
     pagesGame.buildGameWsUrl(new URLSearchParams(), "/fortress"),
-    "wss://probe.onrender.com/fortress",
+    "wss://probe-jxe0.onrender.com/fortress",
   );
 });
 

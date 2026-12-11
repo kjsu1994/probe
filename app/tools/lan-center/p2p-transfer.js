@@ -349,7 +349,7 @@
             ${isPagesMode ? '<span class="badge badge-info">현재 환경</span>' : '<span class="badge">인터넷 · 원격 공유</span>'}
           </h4>
           <ol>
-            <li><strong>기본 클라우드 서버 자동 연결</strong>: <code>probe.onrender.com</code>이 기본값으로 설정되어 있어, 내 PC에서 파이썬·EXE를 켜지 않고 바로 <strong>허브 연결</strong>을 누르면 멀티 게임 7종과 Share&Drop을 이용할 수 있습니다. (무료 서버 절전 시 첫 연결 20~40초 소요, 다른 서버 사용 시 위 주소칸 수정 후 <strong>기본값 저장</strong>)</li>
+            <li><strong>기본 클라우드 서버 자동 연결</strong>: <code>probe-jxe0.onrender.com</code>이 기본값으로 설정되어 있어, 내 PC에서 파이썬·EXE를 켜지 않고 바로 <strong>허브 연결</strong>을 누르면 멀티 게임 7종과 Share&Drop을 이용할 수 있습니다. (무료 서버 절전 시 첫 연결 20~40초 소요, 다른 서버 사용 시 위 주소칸 수정 후 <strong>기본값 저장</strong>)</li>
             <li><strong>서버 없는 P2P 직접 연결 (최대 1GB)</strong>: 서버를 거치지 않고 브라우저끼리 직접 파일공유·채팅하려면 아래 <strong>P2P 파일공유 열기</strong>를 누르세요.</li>
             <li><strong>내 PC 서버 외부 공개 대안</strong>: <code>ssh -R 80:localhost:7000 nokey@localhost.run</code> 또는 개인 Render Blueprint(<code>render.yaml</code>)로 별도 서버를 띄워 주소만 바꿔 쓸 수 있습니다.</li>
           </ol>

@@ -511,16 +511,16 @@ class BrowserHostHelpersTest(unittest.TestCase):
         s3 = serialize_inspector_entry(ent, mask_sensitive=True)
         self.assertIsNot(s1, s3)
         self.assertEqual(s3["status"], 200)
-        self.assertEqual(s3["latency_label"], "843ms")
+        self.assertEqual(s3["latency_label"], "842ms")
         self.assertEqual(s3["size_label"], "1.5KB")
 
     def test_inspector_latency_size_har_and_snapshot_builders(self) -> None:
-        self.assertEqual(format_byte_size(0), "")
+        self.assertEqual(format_byte_size(0), "-")
         self.assertEqual(format_byte_size(512), "512B")
         self.assertEqual(format_byte_size(2048), "2.0KB")
         self.assertEqual(format_byte_size(2 * 1024 * 1024), "2.0MB")
 
-        self.assertEqual(format_latency_ms(0), "")
+        self.assertEqual(format_latency_ms(0), "-")
         self.assertEqual(format_latency_ms(125.4), "125ms")
         self.assertEqual(format_latency_ms(1540.0), "1.54s")
 

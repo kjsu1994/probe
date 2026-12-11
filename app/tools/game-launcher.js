@@ -124,7 +124,7 @@
             <button type="button" class="btn btn-sm" id="btn-game-goto-lan">${Icons.svg("wifi", "svg-ic-sm")} 통합 입장 센터</button>
           `,
           helpHtml:
-            "<div><strong>혼자하기</strong>는 서버 없이 지금 바로 시작됩니다. <strong>함께하기(멀티)</strong>는 통합 입장 센터의 <strong>이더넷 자동 합류 허브</strong> 또는 인터넷 <strong>기본 클라우드 서버(<code>probe.onrender.com</code>)</strong>를 자동으로 이어받아 방 만들기·참가 화면을 엽니다.</div>",
+            "<div><strong>혼자하기</strong>는 서버 없이 지금 바로 시작됩니다. <strong>함께하기(멀티)</strong>는 통합 입장 센터의 <strong>이더넷 자동 합류 허브</strong> 또는 인터넷 <strong>기본 클라우드 서버(<code>probe-jxe0.onrender.com</code>)</strong>를 자동으로 이어받아 방 만들기·참가 화면을 엽니다.</div>",
         })}
 
         <div class="stat-strip">
@@ -161,7 +161,7 @@
             <div class="form-grid-2">
               <div>
                 <label class="setting-label"><span>멀티 서버 호스트 (자동 동기화 · 필요 시 수정)</span></label>
-                <input id="game-host-in" class="field is-mono" value="${App.escapeHtml(initHost)}" placeholder="probe.onrender.com" />
+                <input id="game-host-in" class="field is-mono" value="${App.escapeHtml(initHost)}" placeholder="probe-jxe0.onrender.com" />
               </div>
               <div>
                 <label class="setting-label"><span>포트 (로컬 7000, 클라우드 443)</span></label>

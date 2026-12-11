@@ -54,7 +54,7 @@
   };
 
   // Built-in default Render cloud hub domain for GitHub Pages users (editable in UI)
-  const DEFAULT_CLOUD_HUB_HOST = "probe.onrender.com";
+  const DEFAULT_CLOUD_HUB_HOST = "probe-jxe0.onrender.com";
 
   const DEFAULT_UI_PREFS = {
     accent: "#10b981",

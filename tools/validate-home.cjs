@@ -575,11 +575,11 @@ assert(
   stateWin.GoodEtcApp.isPrivateLanHost("169.254.12.34") === true &&
     stateWin.GoodEtcApp.isPrivateLanHost("192.168.0.14") === true &&
     stateWin.GoodEtcApp.isPrivateLanHost("10.0.1.5") === true &&
-    stateWin.GoodEtcApp.isPrivateLanHost("probe.onrender.com") === false,
+    stateWin.GoodEtcApp.isPrivateLanHost("probe-jxe0.onrender.com") === false,
   "isPrivateLanHost APIPA/RFC1918/Cloud classification failed.",
 );
 assert(
-  stateWin.GoodEtcApp.getCloudHubHost() === "probe.onrender.com",
+  stateWin.GoodEtcApp.getCloudHubHost() === "probe-jxe0.onrender.com",
   "Default cloud hub host mismatch.",
 );
 assert(

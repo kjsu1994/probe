@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_CLOUD_HUB_HOST = "probe.onrender.com";
+  const DEFAULT_CLOUD_HUB_HOST = "probe-jxe0.onrender.com";
   const CLOUD_HUB_STORAGE_KEY = "goodetc_cloud_hub_host_v1";
 
   function getSavedCloudHubHost() {
