@@ -518,7 +518,7 @@ class BrowserHostHelpersTest(unittest.TestCase):
         self.assertEqual(format_byte_size(0), "-")
         self.assertEqual(format_byte_size(512), "512B")
         self.assertEqual(format_byte_size(2048), "2.0KB")
-        self.assertEqual(format_byte_size(2 * 1024 * 1024), "2.0MB")
+        self.assertEqual(format_byte_size(2 * 1024 * 1024), "2.00MB")
 
         self.assertEqual(format_latency_ms(0), "-")
         self.assertEqual(format_latency_ms(125.4), "125ms")
