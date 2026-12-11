@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Good ETC Studio</title>
+    <link rel="stylesheet" href="app/styles/tokens.css" />
+    <link rel="stylesheet" href="app/styles/shell.css" />
+    <link rel="stylesheet" href="app/styles/widgets.css" />
+    <link rel="stylesheet" href="app/styles/tools.css" />
+    <link rel="stylesheet" href="app/styles/uiverse-kit.css" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          if (t === "dark" || t === "light") {
+            document.documentElement.setAttribute("data-theme", t);
+          } else if (
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches
+          ) {
+            document.documentElement.setAttribute("data-theme", "dark");
+          }
+        } catch (_e) {}
+      })();
+    </script>
+  </head>
+  <body spellcheck="false">
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <!-- Left Navigation Rail (Desktop / Tablet) -->
+      <aside class="app-rail" aria-label="주 메뉴">
+        <div class="rail-brand">
+          <button
+            type="button"
+            class="rail-brand-btn"
+            id="btn-brand-home"
+            title="홈 대시보드로 이동"
+          >
+            <span class="rail-logo">G</span>
+            <span class="rail-title">Good ETC</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-icon btn-ghost rail-collapse-btn"
+            id="btn-rail-collapse"
+            title="사이드바 접기"
+            aria-label="사이드바 접기"
+          >
+            <svg
+              class="svg-ic svg-ic-sm"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="rail-scroll" id="rail-scroll"></nav>
+
+        <div class="rail-foot">
+          <button
+            type="button"
+            class="rail-item"
+            id="btn-rail-expand"
+            title="사이드바 접기/펼치기"
+          >
+            <svg
+              class="svg-ic"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+            <span class="rail-foot-label">사이드바 폭 전환</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Column: Slim Topbar + Workspace Tabs + Focus Stage -->
+      <div class="app-main">
+        <header class="app-topbar">
+          <div class="topbar-meta">
+            <span class="topbar-clock" id="topbar-clock">--/-- (--) --:--</span>
+            <span class="topbar-weather" id="topbar-weather"
+              >날씨 불러오는 중</span
+            >
+          </div>
+
+          <button
+            type="button"
+            class="topbar-cmd"
+            id="btn-open-cmd"
+            title="명령 팔레트 열기 (Ctrl+K)"
+            aria-label="명령 팔레트 열기"
+          >
+            <span class="topbar-cmd-left">
+              <svg
+                class="svg-ic svg-ic-sm"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <span class="topbar-cmd-text"
+                >도구 · 즐겨찾기 · 메모 · 빠른 명령...</span
+              >
+            </span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+
+          <div class="topbar-actions">
+            <div class="topbar-ss-wrap" id="topbar-ss-wrap">
+              <button
+                type="button"
+                class="btn btn-icon topbar-ss-launch"
+                id="btn-topbar-screensaver"
+                data-tip="화면보호기 바로 실행 (Alt+S)"
+                data-tip-pos="bottom"
+                aria-label="화면보호기 바로 실행"
+              >
+                <svg
+                  class="svg-ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+                <span
+                  class="topbar-ss-dot hidden"
+                  id="topbar-ss-dot"
+                  aria-hidden="true"
+                ></span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-icon topbar-ss-caret"
+                id="btn-topbar-ss-menu"
+                data-tip="화면보호기 테마 · 자동실행"
+                data-tip-pos="bottom"
+                aria-label="화면보호기 빠른 메뉴"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <svg
+                  class="svg-ic svg-ic-sm"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <div
+                class="topbar-ss-popover hidden"
+                id="topbar-ss-popover"
+                role="menu"
+                aria-label="화면보호기 빠른 메뉴"
+              ></div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-icon"
+              id="btn-theme-toggle"
+              data-tip="테마 전환 (Alt+T)"
+              data-tip-pos="bottom"
+              aria-label="테마 전환"
+            ></button>
+            <button
+              type="button"
+              class="btn btn-icon"
+              id="btn-open-settings"
+              data-tip="UI 설정 · 백업"
+              data-tip-pos="bottom"
+              data-tip-align="right"
+              aria-label="UI 설정 및 백업"
+            >
+              <svg
+                class="svg-ic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"
+                />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Open Workspace Tabs Strip -->
+        <div
+          class="workspace-tabs hidden"
+          id="workspace-tabs"
+          role="tablist"
+          aria-label="열린 도구 탭"
+        ></div>
+
+        <!-- Stage: Bento Home OR Full-Focus Tool Workspace -->
+        <main class="app-stage" id="app-stage">
+          <!-- Home Stage -->
+          <section class="bento-home anim-enter" id="home-stage">
+            <div
+              class="bento-home"
+              id="bento-home"
+              style="grid-column: span 12"
+            >
+              <!-- Widget 1: Quick Launch -->
+              <article class="widget-card" id="section-search">
+                <div class="widget-head">
+                  <h2 class="widget-title">
+                    <span class="widget-title-icon">
+                      <svg
+                        class="svg-ic svg-ic-sm"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path
+                          d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"
+                        />
+                        <path
+                          d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"
+                        />
+                      </svg>
+                    </span>
+                    <span>빠른 실행</span>
+                  </h2>
+                  <div class="widget-actions">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-fav-add"
+                      title="즐겨찾기 추가"
+                    >
+                      추가
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-fav-edit-mode"
+                      title="수정할 카드 선택"
+                    >
+                      수정
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-fav-del-mode"
+                      title="삭제할 카드 선택"
+                    >
+                      삭제
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      id="btn-fav-reset"
+                      title="기본 즐겨찾기 복원"
+                    >
+                      초기화
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-help
+                      title="도움말"
+                      aria-label="빠른 실행 도움말"
+                    >
+                      ?
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-up
+                      title="위로 이동"
+                      aria-label="위로 이동"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-down
+                      title="아래로 이동"
+                      aria-label="아래로 이동"
+                    >
+                      ▼
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-collapse
+                      title="접기/펼치기"
+                      aria-label="접기/펼치기"
+                    ></button>
+                  </div>
+                </div>
+                <div class="widget-body">
+                  <div class="help-box hidden" data-card-help-box>
+                    <div>
+                      <strong>검색 & 즐겨찾기</strong>: Naver/Google 웹 검색과
+                      자주 쓰는 링크를 한 번에 실행합니다. <code>Ctrl+K</code>를
+                      누르면 어느 화면에서나 도구·즐겨찾기·메모를 바로 검색할 수
+                      있습니다.
+                    </div>
+                  </div>
+                  <form class="search-bar-wrap" id="quick-search-form">
+                    <select
+                      class="search-engine-select"
+                      id="quick-search-engine"
+                      aria-label="검색 엔진 선택"
+                    >
+                      <option value="google">Google</option>
+                      <option value="naver">Naver</option>
+                    </select>
+                    <input
+                      type="search"
+                      id="quick-search-input"
+                      placeholder="검색어를 입력하고 Enter..."
+                      autocomplete="off"
+                    />
+                    <button type="submit" class="btn btn-sm btn-primary">
+                      검색
+                    </button>
+                  </form>
+                  <div id="fav-mode-hint" class="badge badge-warn hidden"></div>
+                  <div id="fav-editor-wrap" class="hidden"></div>
+                  <div class="fav-grid" id="fav-grid"></div>
+                </div>
+              </article>
+
+              <!-- Widget 2: Smart Todo -->
+              <article class="widget-card" id="section-todo">
+                <div class="widget-head">
+                  <h2 class="widget-title">
+                    <span class="widget-title-icon">
+                      <svg
+                        class="svg-ic svg-ic-sm"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <path d="m9 12 2 2 4-4" />
+                      </svg>
+                    </span>
+                    <span>오늘 할 일</span>
+                  </h2>
+                  <div class="widget-actions">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      id="btn-todo-clear-done"
+                    >
+                      완료 정리
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-help
+                      title="도움말"
+                      aria-label="할 일 도움말"
+                    >
+                      ?
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-up
+                      title="위로 이동"
+                      aria-label="위로 이동"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-down
+                      title="아래로 이동"
+                      aria-label="아래로 이동"
+                    >
+                      ▼
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-collapse
+                      title="접기/펼치기"
+                      aria-label="접기/펼치기"
+                    ></button>
+                  </div>
+                </div>
+                <div class="widget-body">
+                  <div class="help-box hidden" data-card-help-box>
+                    <div>
+                      <strong>Smart Todo</strong>:
+                      우선순위(긴급/높음/보통/낮음)와 마감일을 지정할 수 있으며
+                      중요도 순으로 자동 정렬됩니다. <code>Ctrl+K</code>에서
+                      <code>todo 내용</code>으로 빠르게 등록할 수도 있습니다.
+                    </div>
+                  </div>
+                  <div class="todo-progress-wrap">
+                    <div class="todo-progress-track">
+                      <div
+                        class="todo-progress-fill"
+                        id="todo-progress-fill"
+                        style="width: 0%"
+                      ></div>
+                    </div>
+                    <span class="todo-progress-label" id="todo-progress-label"
+                      >0/0 완료 (0%)</span
+                    >
+                  </div>
+                  <div class="pill-tabs">
+                    <button
+                      type="button"
+                      class="pill-tab is-active"
+                      data-todo-filter="all"
+                    >
+                      전체
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-tab"
+                      data-todo-filter="active"
+                    >
+                      진행 중
+                    </button>
+                    <button
+                      type="button"
+                      class="pill-tab"
+                      data-todo-filter="completed"
+                    >
+                      완료
+                    </button>
+                  </div>
+                  <div class="todo-composer">
+                    <input
+                      type="text"
+                      id="todo-input"
+                      class="field"
+                      placeholder="할 일을 입력하고 Enter..."
+                    />
+                    <input
+                      type="date"
+                      id="todo-due"
+                      class="field"
+                      style="width: auto"
+                      aria-label="마감일"
+                    />
+                    <select
+                      id="todo-prio"
+                      class="field"
+                      style="width: auto"
+                      aria-label="우선순위"
+                    >
+                      <option value="normal">보통</option>
+                      <option value="high">높음</option>
+                      <option value="urgent">긴급</option>
+                      <option value="low">낮음</option>
+                    </select>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      id="btn-todo-add"
+                    >
+                      추가
+                    </button>
+                  </div>
+                  <ul class="todo-list" id="todo-list"></ul>
+                </div>
+              </article>
+
+              <!-- Widget 3: Multi-Note Memo -->
+              <article class="widget-card" id="section-memo">
+                <div class="widget-head">
+                  <h2 class="widget-title">
+                    <span class="widget-title-icon">
+                      <svg
+                        class="svg-ic svg-ic-sm"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path
+                          d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"
+                        />
+                        <path d="M15 3v6h6" />
+                      </svg>
+                    </span>
+                    <span>Memo</span>
+                  </h2>
+                  <div class="widget-actions">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-memo-wide"
+                      title="메모 높이 크게 보기"
+                    >
+                      크게
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-memo-focus"
+                      title="메모 집중 모드 (다른 위젯 숨김)"
+                    >
+                      집중
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-help
+                      title="도움말"
+                      aria-label="메모 도움말"
+                    >
+                      ?
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-up
+                      title="위로 이동"
+                      aria-label="위로 이동"
+                    >
+                      ▲
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-down
+                      title="아래로 이동"
+                      aria-label="아래로 이동"
+                    >
+                      ▼
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-card-collapse
+                      title="접기/펼치기"
+                      aria-label="접기/펼치기"
+                    ></button>
+                  </div>
+                </div>
+                <div class="widget-body">
+                  <div class="help-box hidden" data-card-help-box>
+                    <div>
+                      <strong>멀티 메모</strong>: 여러 메모를 만들고 전체
+                      메모에서 키워드를 즉시 검색할 수 있습니다. 입력 즉시 자동
+                      저장됩니다.
+                    </div>
+                  </div>
+                  <div class="memo-toolbar">
+                    <select
+                      id="memo-select"
+                      class="field memo-select"
+                      aria-label="메모 선택"
+                    ></select>
+                    <button type="button" class="btn btn-sm" id="btn-memo-new">
+                      새 메모
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      id="btn-memo-rename"
+                    >
+                      이름 변경
+                    </button>
+                    <button type="button" class="btn btn-sm" id="btn-memo-dup">
+                      복제
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-danger"
+                      id="btn-memo-del"
+                    >
+                      삭제
+                    </button>
+                  </div>
+                  <div class="memo-search-row">
+                    <input
+                      type="search"
+                      id="memo-search"
+                      class="field"
+                      placeholder="전체 메모 내용 검색..."
+                    />
+                  </div>
+                  <div class="memo-hits hidden" id="memo-hits"></div>
+                  <textarea
+                    id="memo-textarea"
+                    class="field memo-textarea"
+                    spellcheck="false"
+                    placeholder="아이디어, 회의 기록, 작업 스니펫을 자유롭게 적어두세요..."
+                  ></textarea>
+                  <div class="memo-foot">
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap">
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        id="btn-memo-stamp"
+                      >
+                        시간 삽입
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        id="btn-memo-check"
+                      >
+                        체크박스
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        id="btn-memo-export"
+                      >
+                        TXT 저장
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-bridge"
+                        id="btn-memo-md"
+                        title="현재 메모를 마크다운 스튜디오에서 열기"
+                      >
+                        마크다운 미리보기
+                      </button>
+                    </div>
+                    <span id="memo-stats">0자 · 0줄</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <!-- Tool Stage (Lazy-Mounted Workspaces) -->
+          <div id="tool-stage" class="hidden"></div>
+        </main>
+
+        <footer class="app-footer">Good ETC Studio by JinSu.Kim</footer>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom 5-Tab Navigation (< 768px) -->
+    <nav class="mobile-bottombar" aria-label="모바일 하단 탐색">
+      <button type="button" class="mobile-tab is-active" data-mobile-tab="home">
+        <svg
+          class="svg-ic"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5" />
+        </svg>
+        <span>홈</span>
+      </button>
+      <button type="button" class="mobile-tab" data-mobile-tab="tools">
+        <svg
+          class="svg-ic"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span>도구</span>
+      </button>
+      <button type="button" class="mobile-tab" data-mobile-tab="lanCenter">
+        <svg
+          class="svg-ic"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0"
+          />
+          <circle cx="12" cy="20" r="1" fill="currentColor" />
+        </svg>
+        <span>입장센터</span>
+      </button>
+      <button type="button" class="mobile-tab" data-mobile-tab="game">
+        <svg
+          class="svg-ic"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="2" y="6" width="20" height="12" rx="4" />
+          <path d="M6 12h4M8 10v4" />
+          <circle cx="15.5" cy="11" r="1" fill="currentColor" />
+          <circle cx="17.5" cy="13" r="1" fill="currentColor" />
+        </svg>
+        <span>게임</span>
+      </button>
+      <button type="button" class="mobile-tab" data-mobile-tab="settings">
+        <svg
+          class="svg-ic"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"
+          />
+        </svg>
+        <span>설정</span>
+      </button>
+    </nav>
+
+    <!-- Backdrop for Settings Drawer & Mobile Tool Sheet -->
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+    <!-- Right UI Settings Slide-Over Drawer -->
+    <aside
+      class="settings-drawer"
+      id="settings-drawer"
+      aria-label="UI 개인화 및 백업 설정"
+    >
+      <div class="drawer-head">
+        <h2>UI 설정 · 백업</h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon btn-ghost"
+          id="btn-close-settings"
+          aria-label="설정 닫기"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="drawer-body" id="settings-drawer-body"></div>
+    </aside>
+
+    <!-- Mobile Tool Picker Bottom Sheet -->
+    <aside
+      class="mobile-hub-sheet"
+      id="mobile-hub-sheet"
+      aria-label="전체 도구 선택"
+    >
+      <div class="drawer-head">
+        <h2>전체 도구</h2>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon btn-ghost"
+          id="btn-close-mobile-hub"
+          aria-label="도구 시트 닫기"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="drawer-body" id="mobile-hub-body"></div>
+    </aside>
+
+    <!-- Enhanced Command Palette Modal (Ctrl+K) -->
+    <div class="cmd-backdrop hidden" id="cmd-backdrop">
+      <div
+        class="cmd-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="명령 팔레트"
+      >
+        <div class="cmd-input-row">
+          <svg
+            class="svg-ic"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="text"
+            id="cmd-input"
+            placeholder="도구, 즐겨찾기, 메모 검색 또는 todo / uuid / b64 / timestamp 입력..."
+            autocomplete="off"
+          />
+          <span class="badge">ESC</span>
+        </div>
+        <div class="cmd-list" id="cmd-list"></div>
+      </div>
+    </div>
+
+    <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+    <!-- Classic Zero-Build Scripts (100% file://, LAN HTTP, GitHub Pages & EXE Compatible) -->
+    <script src="game/storage.js"></script>
+    <script src="game/common.js"></script>
+    <script src="app/core/icons.js"></script>
+    <script src="app/core/state.js"></script>
+    <script src="app/core/ui.js"></script>
+    <script src="app/core/context-menu.js"></script>
+    <script src="app/widgets/dashboard.js"></script>
+    <script src="app/tools/lan-center.js"></script>
+    <script src="app/tools/game-launcher.js"></script>
+    <script src="app/tools/screensaver.js"></script>
+    <script src="app/tools/markdown.js"></script>
+    <script src="app/tools/api-tester.js"></script>
+    <script src="app/tools/data-studio.js"></script>
+    <script src="app/tools/dev-tools.js"></script>
+    <script src="app/tools/wpf-workbench.js"></script>
+    <script src="app/tools/log-workbench.js"></script>
+    <script src="app/tools/ollama-chat.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const GAME_ASSET_VERSION = "20260601storage";
+        window.GAME_ASSET_VERSION = GAME_ASSET_VERSION;
+
+        function boot() {
+          window.GoodEtcUI.initShell();
+          window.GoodEtcContextMenu?.initContextMenu();
+          window.GoodEtcDashboard.initDashboard();
+
+          // Auto-open invited tool if query parameter (?tool=lanCenter|lanDrop|game|...) is present
+          const params = window.GoodEtcApp.gameLauncherParams();
+          const reqTool = params.get("tool");
+          if (reqTool && window.GoodEtcUI.getTool(reqTool)) {
+            window.GoodEtcUI.openTool(reqTool);
+          } else if (params.get("lanHost") || params.get("lanRoom")) {
+            window.GoodEtcUI.openTool(
+              params.get("lanRoom") ? "lanDrop" : "lanCenter",
+            );
+          }
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", boot);
+        } else {
+          boot();
+        }
+      })();
+    </script>
+  </body>
+</html>

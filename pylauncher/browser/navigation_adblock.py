@@ -1,0 +1,649 @@
+"""Navigation normalization, ad/tracker & redirect guards, Windows RAM/DWM helpers, themes, and BrowserTab model."""
+from __future__ import annotations
+
+import ctypes
+import ctypes.wintypes as wintypes
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote_plus, urlparse
+
+# =========================================================================
+# Pure, GUI-Independent Helpers (100% Unit-Testable)
+# =========================================================================
+
+AD_TRACKER_DOMAINS: frozenset[str] = frozenset(
+    {
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "pagead2.googlesyndication.com",
+        "tpc.googlesyndication.com",
+        "google-analytics.com",
+        "googletagmanager.com",
+        "taboola.com",
+        "outbrain.com",
+        "criteo.com",
+        "criteo.net",
+        "adnxs.com",
+        "pubmatic.com",
+        "rubiconproject.com",
+        "openx.net",
+        "casalemedia.com",
+        "scorecardresearch.com",
+        "quantserve.com",
+        "hotjar.com",
+        "clarity.ms",
+        "ads-twitter.com",
+        "ad.doubleclick.net",
+        "ads.naver.com",
+        "adcr.naver.com",
+        "veta.naver.com",
+        "siape.veta.naver.com",
+        "gfp.veta.naver.com",
+        "ad.daum.net",
+        "display.ad.daum.net",
+        "adex.ednplus.com",
+        "realclick.co.kr",
+        "mobon.net",
+        "mediacategory.com",
+        "popads.net",
+        "popcash.net",
+        "propellerads.com",
+        "exoclick.com",
+        "mgid.com",
+        "revcontent.com",
+        "zedo.com",
+        "adroll.com",
+        "moatads.com",
+        "adsrvr.org",
+        "amazon-adsystem.com",
+        "bing.com/bat.js",
+        "bat.bing.com",
+        "analytics.tiktok.com",
+        "pixel.facebook.com",
+        "static.doubleclick.net",
+        "googleads.g.doubleclick.net",
+        "s0.2mdn.net",
+    }
+)
+
+YOUTUBE_HOSTS: frozenset[str] = frozenset(
+    {
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "music.youtube.com",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
+    }
+)
+
+YOUTUBE_AD_PATH_PREFIXES: tuple[str, ...] = (
+    "/api/stats/ads",
+    "/pagead/",
+    "/ptracking",
+    "/get_midroll_info",
+    "/pcs/activeview",
+    "/youtubei/v1/log_event",
+    "/api/stats/qoe?adformat=",
+)
+
+YOUTUBE_ADBLOCK_JS = r"""
+(function () {
+  if (window.__GOOD_ETC_YT_ADBLOCK_INSTALLED__) return;
+  window.__GOOD_ETC_YT_ADBLOCK_INSTALLED__ = true;
+  if (typeof window.__GOOD_ETC_ADBLOCK__ === "undefined") {
+    window.__GOOD_ETC_ADBLOCK__ = true;
+  }
+
+  const host = (window.location && window.location.hostname || "").toLowerCase();
+  const isYouTube =
+    host === "youtube.com" ||
+    host.endsWith(".youtube.com") ||
+    host === "youtube-nocookie.com" ||
+    host.endsWith(".youtube-nocookie.com");
+  if (!isYouTube) return;
+
+  const STYLE_ID = "goodetc-yt-adblock-style";
+  const COSMETIC_CSS = `
+    ytd-ad-slot-renderer,
+    ytd-in-feed-ad-layout-renderer,
+    ytd-promoted-sparkles-web-renderer,
+    ytd-promoted-sparkles-text-search-renderer,
+    ytd-promoted-video-renderer,
+    ytd-display-ad-renderer,
+    ytd-banner-promo-renderer,
+    ytd-banner-promo-renderer-background,
+    ytd-companion-slot-renderer,
+    ytd-player-legacy-desktop-watch-ads-renderer,
+    ytd-action-companion-ad-renderer,
+    ytd-merch-shelf-renderer,
+    ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+    ytd-reel-video-renderer:has(ytd-ad-slot-renderer),
+    #masthead-ad,
+    #player-ads,
+    #offer-module,
+    .ytp-ad-module,
+    .ytp-ad-overlay-container,
+    .ytp-ad-message-container,
+    .ytp-ad-image-overlay,
+    .ytp-ad-text-overlay,
+    .ytd-mealbar-promo-renderer,
+    yt-mealbar-promo-renderer,
+    tp-yt-paper-dialog:has(ytd-enforcement-message-view-model),
+    ytd-enforcement-message-view-model {
+      display: none !important;
+      visibility: hidden !important;
+    }
+  `;
+
+  function syncStyle() {
+    const enabled = window.__GOOD_ETC_ADBLOCK__ !== false;
+    let styleEl = document.getElementById(STYLE_ID);
+    if (enabled) {
+      if (!styleEl && (document.head || document.documentElement)) {
+        styleEl = document.createElement("style");
+        styleEl.id = STYLE_ID;
+        styleEl.textContent = COSMETIC_CSS;
+        (document.head || document.documentElement).appendChild(styleEl);
+      }
+    } else if (styleEl) {
+      styleEl.remove();
+    }
+  }
+
+  function stripYouTubeAdFields(obj) {
+    if (!obj || typeof obj !== "object") return obj;
+    try {
+      delete obj.adPlacements;
+      delete obj.playerAds;
+      delete obj.adSlots;
+      delete obj.adBreakHeartbeatParams;
+      if (obj.auxiliaryUi && obj.auxiliaryUi.messageRenderers && obj.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel) {
+        delete obj.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel;
+      }
+    } catch (_e) {}
+    return obj;
+  }
+
+  // Layer 2: Strip ad payloads from YouTube API responses (fetch)
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = function (input, init) {
+      const p = origFetch.apply(this, arguments);
+      if (window.__GOOD_ETC_ADBLOCK__ === false) return p;
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (!/\/youtubei\/v1\/(player|next|browse|search)/i.test(url)) return p;
+      return p.then(function (resp) {
+        try {
+          const ct = (resp.headers && resp.headers.get("content-type")) || "";
+          if (!ct.includes("application/json")) return resp;
+          return resp.clone().json().then(function (data) {
+            stripYouTubeAdFields(data);
+            const headers = new Headers(resp.headers);
+            headers.delete("content-length");
+            return new Response(JSON.stringify(data), {
+              status: resp.status,
+              statusText: resp.statusText,
+              headers: headers,
+            });
+          }).catch(function () { return resp; });
+        } catch (_e) {
+          return resp;
+        }
+      });
+    };
+  }
+
+  // Strip initial player response if already defined
+  try {
+    if (window.ytInitialPlayerResponse) {
+      stripYouTubeAdFields(window.ytInitialPlayerResponse);
+    }
+  } catch (_e) {}
+
+  // Layer 3: Auto-skip / fast-forward in-player video ads & restore audio/speed
+  let adWasActive = false;
+  let savedMuted = false;
+  let savedRate = 1.0;
+
+  function sweepAds() {
+    syncStyle();
+    if (window.__GOOD_ETC_ADBLOCK__ === false) {
+      if (adWasActive) {
+        const v = document.querySelector("video.html5-main-video");
+        if (v) {
+          v.muted = savedMuted;
+          v.playbackRate = savedRate || 1.0;
+        }
+        adWasActive = false;
+      }
+      return;
+    }
+
+    // Dismiss YouTube anti-adblock enforcement popup if present
+    const enforce = document.querySelector("ytd-enforcement-message-view-model");
+    if (enforce) {
+      const dlg = enforce.closest("tp-yt-paper-dialog") || enforce;
+      try { dlg.remove(); } catch (_e) {}
+      const backdrop = document.querySelector("tp-yt-iron-overlay-backdrop");
+      if (backdrop) {
+        try { backdrop.remove(); } catch (_e) {}
+      }
+      const vPlay = document.querySelector("video.html5-main-video");
+      if (vPlay && vPlay.paused) {
+        try { vPlay.play().catch(function () {}); } catch (_e) {}
+      }
+    }
+
+    const player = document.querySelector("#movie_player");
+    const video = document.querySelector("video.html5-main-video");
+    const isAdShowing = !!(
+      player &&
+      (player.classList.contains("ad-showing") ||
+        player.classList.contains("ad-interrupting") ||
+        document.querySelector(".ytp-ad-player-overlay, .ytp-ad-player-overlay-layout"))
+    );
+
+    if (isAdShowing) {
+      if (!adWasActive && video) {
+        adWasActive = true;
+        savedMuted = !!video.muted;
+        savedRate = video.playbackRate && video.playbackRate <= 4 ? video.playbackRate : 1.0;
+      }
+      const skipSelectors = [
+        ".ytp-skip-ad-button",
+        ".ytp-ad-skip-button",
+        ".ytp-ad-skip-button-modern",
+        ".ytp-ad-skip-button-slot button",
+        "button.ytp-ad-overlay-close-button",
+      ];
+      for (let i = 0; i < skipSelectors.length; i++) {
+        const btn = document.querySelector(skipSelectors[i]);
+        if (btn && btn.offsetParent !== null) {
+          try { btn.click(); } catch (_e) {}
+        }
+      }
+      if (video) {
+        try { video.muted = true; } catch (_e) {}
+        if (Number.isFinite(video.duration) && video.duration > 0.2 && video.currentTime < video.duration - 0.1) {
+          try { video.currentTime = Math.max(0, video.duration - 0.05); } catch (_e) {}
+        }
+        try { video.playbackRate = 16; } catch (_e) {}
+      }
+    } else if (adWasActive) {
+      adWasActive = false;
+      if (video) {
+        try {
+          video.muted = savedMuted;
+          video.playbackRate = savedRate || 1.0;
+        } catch (_e) {}
+      }
+    }
+  }
+
+  window.__goodEtcSyncAdblock = sweepAds;
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", sweepAds, { once: true });
+  } else {
+    sweepAds();
+  }
+  setInterval(sweepAds, 250);
+})();
+"""
+
+DISALLOWED_REDIRECT_SCHEMES: frozenset[str] = frozenset(
+    {"vbscript", "ms-msdt", "search-ms", "ms-officecmd", "javascript"}
+)
+
+_IP_HOST_RE = re.compile(
+    r"^(localhost|\d{1,3}(?:\.\d{1,3}){3})(:\d+)?(/.*)?$", re.IGNORECASE
+)
+_DOMAIN_LIKE_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,})+(?::\d+)?(?:/.*)?$",
+    re.IGNORECASE,
+)
+
+
+def normalize_navigation_input(raw: str, search_engine: str = "google") -> str:
+    """Turn an omnibox entry into a valid URL or search query URL."""
+    text = str(raw or "").strip()
+    if not text:
+        return "about:blank"
+
+    low = text.lower()
+    if low.startswith(("http://", "https://", "about:", "file://")):
+        return text
+
+    if " " not in text:
+        if _IP_HOST_RE.match(text):
+            return f"http://{text}"
+        if _DOMAIN_LIKE_RE.match(text):
+            return f"https://{text}"
+
+    q = quote_plus(text)
+    if search_engine == "naver":
+        return f"https://search.naver.com/search.naver?query={q}"
+    return f"https://www.google.com/search?q={q}"
+
+
+def _extract_host(url: str) -> str:
+    try:
+        return (urlparse(str(url or "")).hostname or "").lower()
+    except Exception:
+        return ""
+
+
+def _host_matches_domain_set(host: str, domain_set: frozenset[str]) -> bool:
+    if not host:
+        return False
+    if host in domain_set:
+        return True
+    parts = host.split(".")
+    for i in range(1, len(parts) - 1):
+        suffix = ".".join(parts[i:])
+        if suffix in domain_set:
+            return True
+    return False
+
+
+def is_local_or_private_host(host: str) -> bool:
+    if not host:
+        return False
+    h = host.lower()
+    if h in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    if h.startswith(("192.168.", "10.")):
+        return True
+    if h.startswith("172."):
+        parts = h.split(".")
+        if len(parts) >= 2 and parts[1].isdigit() and 16 <= int(parts[1]) <= 31:
+            return True
+    return False
+
+
+def is_youtube_ad_request(url: str) -> bool:
+    """Return True for YouTube first-party ad/tracking endpoints while preserving playback."""
+    try:
+        parsed = urlparse(str(url or ""))
+    except Exception:
+        return False
+    host = (parsed.hostname or "").lower()
+    if host not in YOUTUBE_HOSTS and not host.endswith(".youtube.com"):
+        return False
+    path_and_query = (parsed.path or "").lower()
+    if parsed.query:
+        path_and_query = f"{path_and_query}?{parsed.query.lower()}"
+    return any(path_and_query.startswith(prefix) for prefix in YOUTUBE_AD_PATH_PREFIXES)
+
+
+def is_blocked_resource(url: str, page_host: str = "") -> bool:
+    """Return True if a sub-resource URL matches the lightweight ad/tracker list."""
+    host = _extract_host(url)
+    if not host or is_local_or_private_host(host):
+        return False
+    if is_youtube_ad_request(url):
+        return True
+    if page_host and host == page_host.lower():
+        return False
+    return _host_matches_domain_set(host, AD_TRACKER_DOMAINS)
+
+
+def is_suspicious_redirect(
+    target_url: str,
+    current_url: str = "",
+    *,
+    is_user_initiated: bool = True,
+) -> bool:
+    """Detect malicious/ad-hijack automatic redirects while allowing normal browsing."""
+    raw = str(target_url or "").strip()
+    if not raw:
+        return False
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return False
+
+    scheme = (parsed.scheme or "").lower()
+    if scheme in DISALLOWED_REDIRECT_SCHEMES:
+        return True
+
+    if is_user_initiated:
+        return False
+
+    target_host = (parsed.hostname or "").lower()
+    current_host = _extract_host(current_url)
+    if not target_host or target_host == current_host:
+        return False
+    if is_local_or_private_host(target_host):
+        return False
+
+    # Block automatic non-user-initiated redirects to ad/hijack domains
+    return _host_matches_domain_set(target_host, AD_TRACKER_DOMAINS)
+
+
+def format_ram_mb(byte_count: int) -> str:
+    mb = max(0, int(byte_count)) / (1024 * 1024)
+    if mb >= 1024:
+        return f"{mb / 1024:.1f}GB"
+    return f"{int(round(mb))}MB"
+
+
+def get_process_tree_ram_bytes() -> int:
+    """Measure Working Set RAM of this process + child WebView2 processes on Windows."""
+    if os.name != "nt":
+        return 0
+    try:
+        kernel32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+
+        TH32CS_SNAPPROCESS = 0x00000002
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        PROCESS_VM_READ = 0x0010
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", wintypes.LONG),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if snap == wintypes.HANDLE(-1).value:
+            return 0
+
+        children_map: dict[int, list[int]] = {}
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                children_map.setdefault(entry.th32ParentProcessID, []).append(
+                    entry.th32ProcessID
+                )
+                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snap)
+
+        my_pid = os.getpid()
+        tree_pids: set[int] = set()
+        stack = [my_pid]
+        while stack:
+            pid = stack.pop()
+            if pid in tree_pids:
+                continue
+            tree_pids.add(pid)
+            stack.extend(children_map.get(pid, ()))
+
+        total = 0
+        pmc = PROCESS_MEMORY_COUNTERS()
+        pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+        for pid in tree_pids:
+            handle = kernel32.OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, pid
+            )
+            if not handle:
+                continue
+            try:
+                if psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                    total += int(pmc.WorkingSetSize)
+            finally:
+                kernel32.CloseHandle(handle)
+        return total
+    except Exception:
+        return 0
+
+
+def _apply_windows_dark_titlebar(hwnd: int, dark: bool) -> None:
+    if os.name != "nt" or not hwnd:
+        return
+    try:
+        dwmapi = ctypes.windll.dwmapi
+        val = ctypes.c_int(1 if dark else 0)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Win10 2004+ / Win11)
+        res = dwmapi.DwmSetWindowAttribute(
+            wintypes.HWND(hwnd), 20, ctypes.byref(val), ctypes.sizeof(val)
+        )
+        if res != 0:
+            dwmapi.DwmSetWindowAttribute(
+                wintypes.HWND(hwnd), 19, ctypes.byref(val), ctypes.sizeof(val)
+            )
+    except Exception:
+        pass
+
+
+def _enable_high_dpi() -> None:
+    if os.name != "nt":
+        return
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            pass
+
+
+def _default_profile_dir() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home())
+    path = Path(base) / "GoodETC" / "BrowserProfile"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _default_downloads_dir() -> Path:
+    dl = Path.home() / "Downloads"
+    dl.mkdir(parents=True, exist_ok=True)
+    return dl
+
+# =========================================================================
+# Native WinForms + WebView2 Multi-Tab Browser Host
+# =========================================================================
+
+THEMES: dict[str, dict[str, tuple[int, int, int]]] = {
+    "dark": {
+        "strip_bg": (11, 18, 34),
+        "nav_bg": (17, 26, 46),
+        "tab_active": (24, 38, 66),
+        "tab_hover": (20, 31, 54),
+        "tab_idle": (11, 18, 34),
+        "border": (38, 52, 82),
+        "omni_bg": (11, 18, 34),
+        "omni_border": (44, 60, 92),
+        "text": (241, 245, 249),
+        "text_muted": (148, 163, 184),
+        "text_sleep": (100, 116, 139),
+        "accent": (52, 211, 153),
+        "accent_soft": (18, 58, 52),
+        "incognito": (167, 139, 250),
+        "danger": (239, 68, 68),
+        "btn_hover": (30, 44, 74),
+        "toast_bg": (15, 23, 42),
+    },
+    "light": {
+        "strip_bg": (232, 238, 248),
+        "nav_bg": (248, 250, 253),
+        "tab_active": (255, 255, 255),
+        "tab_hover": (240, 245, 252),
+        "tab_idle": (232, 238, 248),
+        "border": (209, 219, 234),
+        "omni_bg": (255, 255, 255),
+        "omni_border": (203, 213, 225),
+        "text": (15, 23, 42),
+        "text_muted": (71, 85, 105),
+        "text_sleep": (148, 163, 184),
+        "accent": (16, 185, 129),
+        "accent_soft": (219, 246, 236),
+        "incognito": (124, 58, 237),
+        "danger": (239, 68, 68),
+        "btn_hover": (226, 234, 246),
+        "toast_bg": (15, 23, 42),
+    },
+}
+
+
+@dataclass
+class BrowserTab:
+    tab_id: int
+    title: str
+    url: str
+    pinned: bool = False
+    incognito: bool = False
+    webview: Any = None
+    core: Any = None
+    ready: bool = False
+    loading: bool = False
+    suspended: bool = False
+    muted: bool = False
+    can_go_back: bool = False
+    can_go_forward: bool = False
+    last_active: float = field(default_factory=time.monotonic)
+    rect_x: int = 0
+    rect_w: int = 0
+    close_x: int = 0
+    media_items: list[dict[str, str]] = field(default_factory=list)
+    force_dark: bool = False
+    copy_unlocked: bool = False
+    reveal_hidden_ui: bool = False
+    auto_refresh_sec: int = 0
+    next_refresh_at: float = 0.0
+    dev_cdp_enabled: bool = False
+    dev_rev: int = 0
+    dev_requests: list[dict[str, Any]] = field(default_factory=list)
+    dev_req_by_id: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dev_actions: list[dict[str, str]] = field(default_factory=list)
+    dev_dom_findings: list[dict[str, Any]] = field(default_factory=list)
+    dev_action_seq: int = 0
+    dev_cur_action_id: str = "init"
+    dev_cur_action_label: str = "초기 페이지 로드"
+    dev_cur_action_ts: str = ""
+    dev_ws_seq: int = 0
+    dev_ws_connections: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dev_ws_frames: list[dict[str, Any]] = field(default_factory=list)
