@@ -16,6 +16,7 @@ try:
     from pylauncher.browser.inspector_ui import build_inspector_methods
     from pylauncher.browser.media_engine import CONTEXT_VIDEO_TRACKER_JS, extract_media_kind
     from pylauncher.browser.media_studio_ui import build_media_studio_methods
+    from pylauncher.browser.omnibox_tab_search_ui import build_omnibox_tab_search_methods
     from pylauncher.browser.navigation_adblock import (
         YOUTUBE_ADBLOCK_JS,
         BrowserTab,
@@ -42,6 +43,7 @@ except ImportError:
     from browser.inspector_ui import build_inspector_methods  # type: ignore
     from browser.media_engine import CONTEXT_VIDEO_TRACKER_JS, extract_media_kind  # type: ignore
     from browser.media_studio_ui import build_media_studio_methods  # type: ignore
+    from browser.omnibox_tab_search_ui import build_omnibox_tab_search_methods  # type: ignore
     from browser.navigation_adblock import (  # type: ignore
         YOUTUBE_ADBLOCK_JS,
         BrowserTab,
@@ -182,8 +184,21 @@ def run_browser_host(
             self._hover_close_id: int = -1
             self._hover_add_btn = False
             self._add_btn_rect = Rectangle(0, 0, 28, 28)
+            self._hover_tab_search_btn = False
+            self._tab_search_btn_rect = Rectangle(0, 0, 26, 26)
+            self._last_tab_strip_tip = ""
+            self._drag_tab_id: int = -1
+            self._drag_tab_start_x: int = 0
+            self._dragging_tab: bool = False
             self._omni_focused = False
             self._syncing_omni = False
+            self._omni_popup: Any = None
+            self._omni_popup_canvas: Any = None
+            self._omni_suggestions: list[dict[str, Any]] = []
+            self._omni_sel_idx: int = -1
+            self._omni_hover_idx: int = -1
+            self._tab_search_dlg: Any = None
+            self._history_entries: list[dict[str, str]] = self._load_browsing_history()
             self._env: Any = None
             self._env_ready = False
             self._pending_inits: list[BrowserTab] = []
@@ -237,7 +252,11 @@ def run_browser_host(
             self.FormClosing += self._on_form_closing
             self.Padding = Padding(1)
             self.Paint += self._paint_form_frame
-            self.Resize += lambda _s, _e: self.Invalidate()
+            self.Resize += lambda _s, _e: (self.Invalidate(), self._reposition_omni_popup())
+            self.LocationChanged += lambda _s, _e: self._reposition_omni_popup()
+            self.Deactivate += lambda _s, _e: (
+                None if self._is_cursor_inside_omni_popup() else self._hide_omni_popup()
+            )
 
             # Periodic timers (all on UI thread via WinForms Timer)
             self._sleep_timer = WinTimer()
@@ -408,6 +427,7 @@ def run_browser_host(
             self._tab_strip.MouseMove += self._on_tab_mouse_move
             self._tab_strip.MouseLeave += self._on_tab_mouse_leave
             self._tab_strip.MouseDown += self._on_tab_mouse_down
+            self._tab_strip.MouseUp += self._on_tab_mouse_up
 
             self.Controls.Add(self._content_host)
             self.Controls.Add(self._progress_bar)
@@ -505,6 +525,8 @@ def run_browser_host(
             zoom_reserve = 48 if abs(self._global_zoom - 1.0) >= 0.01 else 12
             self._omni_input.Location = Point(30, 6)
             self._omni_input.Size = Size(max(100, omni_w - 30 - zoom_reserve), 20)
+            if getattr(self, "_omni_popup", None) is not None:
+                self._reposition_omni_popup()
 
         def _apply_theme(self, theme_name: str) -> None:
             self._theme = "light" if theme_name == "light" else "dark"
@@ -585,7 +607,7 @@ def run_browser_host(
             if count == 0:
                 return
 
-            avail = max(200, self._tab_strip.Width - 52)
+            avail = max(200, self._tab_strip.Width - 82)
             pinned_w = 46
             other_count = max(0, count - 1)
             other_w = (
@@ -606,6 +628,9 @@ def run_browser_host(
                 if is_active:
                     with top_rounded_path(rect, 8) as path:
                         g.FillPath(SolidBrush(rgb("tab_active", self._theme)), path)
+                        if self._dragging_tab and tab.tab_id == self._drag_tab_id and not tab.pinned:
+                            drag_col = "incognito" if tab.incognito else "accent"
+                            g.DrawPath(Pen(rgb(drag_col, self._theme), 1.5), path)
                     accent_key = "incognito" if tab.incognito else "accent"
                     bar_inset = 8 if tab.pinned else 10
                     bar_w = max(14, (tw - 4) - bar_inset * 2)
@@ -722,6 +747,29 @@ def run_browser_host(
                     float(add_rect.Y - 1),
                     float(add_rect.Width),
                     float(add_rect.Height),
+                ),
+                asf,
+            )
+
+            # '⌄' Quick Tab Search & Switcher Button (Ctrl+Shift+A)
+            search_rect = Rectangle(x + 33, 7, 26, 26)
+            self._tab_search_btn_rect = search_rect
+            if self._hover_tab_search_btn:
+                with rounded_path(search_rect, 13) as sp:
+                    g.FillPath(SolidBrush(rgb("btn_hover", self._theme)), sp)
+            g.DrawString(
+                "⌄",
+                self._font_tab_bold,
+                SolidBrush(
+                    rgb("accent", self._theme)
+                    if self._hover_tab_search_btn
+                    else rgb("text_muted", self._theme)
+                ),
+                RectangleF(
+                    float(search_rect.X),
+                    float(search_rect.Y - 2),
+                    float(search_rect.Width),
+                    float(search_rect.Height),
                 ),
                 asf,
             )
@@ -1100,6 +1148,7 @@ def run_browser_host(
                     self._sync_omnibox()
             if not tab.pinned and not tab.incognito and tab.core:
                 self._try_autofill_tab(tab)
+                self._record_tab_history(tab)
             if tab.dev_cdp_enabled and tab.core:
                 try:
                     tab.core.ExecuteScriptAsync(ACTION_TRACKER_JS)
@@ -1115,6 +1164,8 @@ def run_browser_host(
                 title = str(tab.core.DocumentTitle or "").strip()
                 tab.title = title or _extract_host(tab.url) or "새 탭"
                 self._tab_strip.Invalidate()
+                if not tab.incognito:
+                    self._record_tab_history(tab)
 
         def _on_source_changed(self, tab: BrowserTab) -> None:
             if not tab.core:
@@ -1221,6 +1272,7 @@ def run_browser_host(
             target = self._find_tab(tab_id)
             if not target:
                 return
+            self._hide_omni_popup()
             self._active_tab_id = tab_id
             target.last_active = time.monotonic()
 
@@ -1244,6 +1296,7 @@ def run_browser_host(
             self._tab_strip.Invalidate()
 
         def _close_tab(self, tab_id: int) -> None:
+            self._hide_omni_popup()
             idx = next((i for i, t in enumerate(self._tabs) if t.tab_id == tab_id), -1)
             if idx < 0:
                 return
@@ -1782,10 +1835,13 @@ def run_browser_host(
             tab = self._active_tab()
             if tab and not tab.pinned:
                 tab.omni_draft = str(self._omni_input.Text or "")
+            self._update_omni_popup(allow_empty=False)
 
         def _on_omni_blur(self, _s: Any, _e: Any) -> None:
             self._omni_focused = False
             self._omni_just_focused = False
+            if not self._is_cursor_inside_omni_popup():
+                self._hide_omni_popup()
             tab = self._active_tab()
             if tab and tab.user_blank_omnibox and not str(self._omni_input.Text or "").strip():
                 tab.user_blank_omnibox = False
@@ -1794,38 +1850,27 @@ def run_browser_host(
             self._omni_box.Invalidate()
 
         def _on_omni_keydown(self, _s: Any, e: Any) -> None:
-            if e.KeyCode == Keys.Enter:
+            if e.KeyCode == Keys.Down:
+                if self._move_omni_selection(1):
+                    e.SuppressKeyPress = True
+                    return
+            elif e.KeyCode == Keys.Up:
+                if self._move_omni_selection(-1):
+                    e.SuppressKeyPress = True
+                    return
+            elif e.KeyCode == Keys.Enter:
                 e.SuppressKeyPress = True
-                raw = str(self._omni_input.Text or "").strip()
-                if not raw:
+                if self._is_omni_popup_visible() and 0 <= self._omni_sel_idx < len(
+                    self._omni_suggestions
+                ):
+                    self._accept_omni_suggestion(self._omni_sel_idx)
                     return
-                if raw in {"good-etc://home", "home"}:
-                    self._focus_home_tab()
-                    return
-                url = normalize_navigation_input(raw)
-                tab = self._active_tab()
-                if not tab or tab.pinned:
-                    self._create_tab(url, title=_extract_host(url) or "새 탭", activate=True)
-                else:
-                    tab.user_blank_omnibox = False
-                    tab.omni_draft = None
-                    tab.url = url
-                    tab.title = _extract_host(url) or "새 탭"
-                    self._sync_omnibox(force=True)
-                    self._tab_strip.Invalidate()
-                    if tab.core:
-                        try:
-                            if tab.loading:
-                                tab.core.Stop()
-                        except Exception:
-                            pass
-                        tab.core.Navigate(url)
-                        if tab.webview:
-                            tab.webview.Focus()
-                    else:
-                        tab.focus_webview_on_ready = True
+                self._navigate_omnibox_target(str(self._omni_input.Text or ""))
             elif e.KeyCode == Keys.Escape:
                 e.SuppressKeyPress = True
+                if self._is_omni_popup_visible():
+                    self._hide_omni_popup()
+                    return
                 tab = self._active_tab()
                 if tab:
                     tab.user_blank_omnibox = False
@@ -1847,32 +1892,96 @@ def run_browser_host(
             return -1, False
 
         def _on_tab_mouse_move(self, _s: Any, e: Any) -> None:
+            if self._drag_tab_id != -1:
+                if e.Button != MouseButtons.Left:
+                    self._drag_tab_id = -1
+                    self._dragging_tab = False
+                    self._tab_strip.Cursor = Cursors.Default
+                else:
+                    if not self._dragging_tab and abs(e.X - self._drag_tab_start_x) >= 10:
+                        self._dragging_tab = True
+                        self._tab_strip.Cursor = Cursors.SizeWE
+                    if self._dragging_tab:
+                        cur_idx = next(
+                            (i for i, t in enumerate(self._tabs) if t.tab_id == self._drag_tab_id),
+                            -1,
+                        )
+                        if cur_idx >= 1:
+                            swapped = False
+                            if cur_idx > 1 and not self._tabs[cur_idx - 1].pinned:
+                                prev_t = self._tabs[cur_idx - 1]
+                                if e.X < prev_t.rect_x + (prev_t.rect_w // 2):
+                                    self._tabs[cur_idx - 1], self._tabs[cur_idx] = (
+                                        self._tabs[cur_idx],
+                                        self._tabs[cur_idx - 1],
+                                    )
+                                    swapped = True
+                            if (
+                                not swapped
+                                and cur_idx < len(self._tabs) - 1
+                                and not self._tabs[cur_idx + 1].pinned
+                            ):
+                                next_t = self._tabs[cur_idx + 1]
+                                if e.X > next_t.rect_x + (next_t.rect_w // 2):
+                                    self._tabs[cur_idx], self._tabs[cur_idx + 1] = (
+                                        self._tabs[cur_idx + 1],
+                                        self._tabs[cur_idx],
+                                    )
+                                    swapped = True
+                            if swapped:
+                                self._tab_strip.Invalidate()
+                        return
+
             tid, in_close = self._hit_test_tab(e.X, e.Y)
             in_add = self._add_btn_rect.Contains(e.X, e.Y)
+            in_search = self._tab_search_btn_rect.Contains(e.X, e.Y)
             changed = (
                 tid != self._hover_tab_id
                 or (tid if in_close else -1) != self._hover_close_id
                 or in_add != self._hover_add_btn
+                or in_search != self._hover_tab_search_btn
             )
             if changed:
                 self._hover_tab_id = tid
                 self._hover_close_id = tid if in_close else -1
                 self._hover_add_btn = in_add
+                self._hover_tab_search_btn = in_search
                 self._tab_strip.Cursor = (
-                    Cursors.Hand if (tid != -1 or in_add) else Cursors.Default
+                    Cursors.Hand if (tid != -1 or in_add or in_search) else Cursors.Default
                 )
+                tip = ""
+                if in_add:
+                    tip = "새 탭 열기 (Ctrl+T)"
+                elif in_search:
+                    tip = "열린 탭 · 즐겨찾기 빠른 검색 (Ctrl+Shift+A)"
+                elif tid != -1:
+                    htab = self._find_tab(tid)
+                    if htab:
+                        tip = (
+                            "Good ETC 홈 (Ctrl+1)"
+                            if htab.pinned
+                            else f"{htab.title or '새 탭'} (드래그하여 탭 순서 변경)"
+                        )
+                if tip != self._last_tab_strip_tip:
+                    self._last_tab_strip_tip = tip
+                    self._tooltip.SetToolTip(self._tab_strip, tip)
                 self._tab_strip.Invalidate()
 
         def _on_tab_mouse_leave(self, _s: Any, _e: Any) -> None:
             self._hover_tab_id = -1
             self._hover_close_id = -1
             self._hover_add_btn = False
+            self._hover_tab_search_btn = False
             self._tab_strip.Invalidate()
 
         def _on_tab_mouse_down(self, _s: Any, e: Any) -> None:
-            if self._add_btn_rect.Contains(e.X, e.Y) and e.Button == MouseButtons.Left:
-                self._open_blank_new_tab(incognito=False)
-                return
+            if e.Button == MouseButtons.Left:
+                if self._add_btn_rect.Contains(e.X, e.Y):
+                    self._open_blank_new_tab(incognito=False)
+                    return
+                if self._tab_search_btn_rect.Contains(e.X, e.Y):
+                    self._open_tab_search_palette()
+                    return
 
             tid, in_close = self._hit_test_tab(e.X, e.Y)
             if tid == -1:
@@ -1882,6 +1991,11 @@ def run_browser_host(
                     self._close_tab(tid)
                 else:
                     self._activate_tab(tid)
+                    tab = self._find_tab(tid)
+                    if tab and not tab.pinned:
+                        self._drag_tab_id = tid
+                        self._drag_tab_start_x = e.X
+                        self._dragging_tab = False
             elif e.Button == MouseButtons.Middle:
                 self._close_tab(tid)
             elif e.Button == MouseButtons.Right:
@@ -1894,10 +2008,21 @@ def run_browser_host(
                 self._mi_dup.Enabled = not tab.pinned
                 self._tab_ctx_menu.Show(self._tab_strip, Point(e.X, e.Y))
 
+        def _on_tab_mouse_up(self, _s: Any, _e: Any) -> None:
+            was_dragging = self._dragging_tab
+            self._drag_tab_id = -1
+            self._dragging_tab = False
+            if was_dragging:
+                self._tab_strip.Cursor = Cursors.Default
+                self._tab_strip.Invalidate()
+
         def _on_key_down(self, _s: Any, e: Any) -> None:
             if e.Control and e.Shift and e.KeyCode == Keys.N:
                 e.SuppressKeyPress = True
                 self._open_incognito_tab()
+            elif e.Control and e.Shift and e.KeyCode == Keys.A:
+                e.SuppressKeyPress = True
+                self._open_tab_search_palette()
             elif e.KeyCode == Keys.F12 or (e.Control and e.Shift and e.KeyCode == Keys.I):
                 e.SuppressKeyPress = True
                 self._open_builtin_devtools()
@@ -2042,6 +2167,11 @@ def run_browser_host(
             self._sleep_timer.Stop()
             self._ram_timer.Stop()
             self._anim_timer.Stop()
+            if self._omni_popup is not None and not self._omni_popup.IsDisposed:
+                try:
+                    self._omni_popup.Close()
+                except Exception:
+                    pass
             for aux in list(getattr(self, "_aux_windows", [])):
                 try:
                     if aux and not aux.IsDisposed:
@@ -2057,6 +2187,7 @@ def run_browser_host(
 
         for _builder in (
             build_bookmarks_vault_methods,
+            build_omnibox_tab_search_methods,
             build_studio_feature_methods,
             build_inspector_methods,
             build_media_studio_methods,

@@ -44,6 +44,8 @@ from pylauncher.browser_host import (
     parse_hls_segments,
     parse_ytdlp_metadata,
     parse_ytdlp_progress,
+    rank_omnibox_suggestions,
+    record_history_entry,
     sanitize_headers_for_export,
     serialize_inspector_entry,
     suggest_media_filename,
@@ -571,6 +573,82 @@ class BrowserHostHelpersTest(unittest.TestCase):
             "{{auth_token}}",
         )
         self.assertEqual(len(snap["ws_frames"]), 1)
+
+    def test_history_recording_and_omnibox_suggestion_ranking(self) -> None:
+        hist: list[dict[str, str]] = []
+        # Internal / blank / launcher home URLs are ignored
+        hist = record_history_entry(hist, "about:blank", "새 탭")
+        hist = record_history_entry(hist, "good-etc://home", "Good ETC")
+        hist = record_history_entry(
+            hist,
+            "http://127.0.0.1:49321/index.html",
+            "Good ETC",
+            home_url="http://127.0.0.1:49321/index.html/",
+        )
+        self.assertEqual(hist, [])
+
+        # Normal pages are recorded and deduplicated while preserving meaningful titles
+        hist = record_history_entry(
+            hist,
+            "https://github.com/kjsu1994/probe",
+            "kjsu1994/probe: Good ETC Studio",
+        )
+        hist = record_history_entry(
+            hist,
+            "https://docs.python.org/3/",
+            "Python 3.12 Documentation",
+        )
+        # Re-visiting with generic "새 탭" during navigation start preserves previous real title
+        hist = record_history_entry(
+            hist,
+            "https://github.com/kjsu1994/probe/",
+            "새 탭",
+        )
+        self.assertEqual(len(hist), 2)
+        self.assertEqual(hist[0]["url"], "https://github.com/kjsu1994/probe/")
+        self.assertEqual(hist[0]["title"], "kjsu1994/probe: Good ETC Studio")
+
+        open_tabs = [
+            {
+                "tab_id": 1,
+                "title": "Good ETC",
+                "url": "http://127.0.0.1:49321/index.html",
+                "pinned": True,
+            },
+            {
+                "tab_id": 2,
+                "title": "Current Active Tab",
+                "url": "https://github.com/issues",
+                "pinned": False,
+            },
+            {
+                "tab_id": 3,
+                "title": "GitHub Actions · probe",
+                "url": "https://github.com/kjsu1994/probe/actions",
+                "pinned": False,
+            },
+        ]
+        bookmarks = [
+            {"title": "GitHub Probe Repo", "url": "https://github.com/kjsu1994/probe"},
+            {"title": "Render Dashboard", "url": "https://dashboard.render.com"},
+        ]
+
+        ranked = rank_omnibox_suggestions(
+            "github",
+            open_tabs=open_tabs,
+            bookmarks=bookmarks,
+            history=hist,
+            active_tab_id=2,
+            limit=6,
+        )
+        # Active tab (id=2) and pinned tab (id=1) are excluded; open tab (id=3) ranks first,
+        # and duplicate URL between bookmark & history is deduplicated cleanly
+        self.assertEqual(len(ranked), 2)
+        self.assertEqual(ranked[0]["kind"], "tab")
+        self.assertEqual(ranked[0]["tab_id"], 3)
+        self.assertEqual(ranked[0]["badge"], "탭 전환")
+        self.assertEqual(ranked[1]["kind"], "bookmark")
+        self.assertEqual(ranked[1]["url"], "https://github.com/kjsu1994/probe")
 
 
 if __name__ == "__main__":

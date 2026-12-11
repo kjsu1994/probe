@@ -82,6 +82,8 @@ try:
         is_suspicious_redirect,
         is_youtube_ad_request,
         normalize_navigation_input,
+        rank_omnibox_suggestions,
+        record_history_entry,
     )
     from pylauncher.browser.password_vault import (
         PASSWORD_BRIDGE_JS,
@@ -169,6 +171,8 @@ except ImportError:
         is_suspicious_redirect,
         is_youtube_ad_request,
         normalize_navigation_input,
+        rank_omnibox_suggestions,
+        record_history_entry,
     )
     from browser.password_vault import (  # type: ignore
         PASSWORD_BRIDGE_JS,
@@ -249,6 +253,8 @@ __all__ = [
     "parse_ytdlp_metadata",
     "parse_ytdlp_progress",
     "pretty_format_body",
+    "rank_omnibox_suggestions",
+    "record_history_entry",
     "run_browser_host",
     "sanitize_headers_for_export",
     "serialize_inspector_entry",

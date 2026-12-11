@@ -341,6 +341,227 @@ def _extract_host(url: str) -> str:
         return ""
 
 
+def _normalize_history_url(url: str) -> str:
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw)
+        scheme = (parsed.scheme or "").lower()
+        netloc = (parsed.netloc or "").lower()
+        path = parsed.path or ""
+        if path == "/":
+            path = ""
+        query = f"?{parsed.query}" if parsed.query else ""
+        if scheme and netloc:
+            return f"{scheme}://{netloc}{path}{query}"
+    except Exception:
+        pass
+    return raw.rstrip("/")
+
+
+def record_history_entry(
+    history: list[dict[str, str]],
+    url: str,
+    title: str = "",
+    *,
+    home_url: str = "",
+    max_items: int = 120,
+) -> list[dict[str, str]]:
+    """Prepend or refresh a browsing history entry while skipping internal/blank URLs."""
+    existing = [dict(item) for item in (history or []) if isinstance(item, dict)]
+    raw_url = str(url or "").strip()
+    if not raw_url:
+        return existing[: max(1, int(max_items))]
+
+    low = raw_url.lower()
+    if not low.startswith(("http://", "https://", "file://")):
+        return existing[: max(1, int(max_items))]
+
+    norm_target = _normalize_history_url(raw_url)
+    if not norm_target:
+        return existing[: max(1, int(max_items))]
+
+    if home_url and _normalize_history_url(home_url) == norm_target:
+        return existing[: max(1, int(max_items))]
+
+    clean_title = str(title or "").strip()
+    generic_titles = {"", "새 탭", "시크릿 탭", "about:blank"}
+    fallback_title = _extract_host(raw_url) or raw_url
+
+    kept: list[dict[str, str]] = []
+    prev_title = ""
+    for item in existing:
+        item_url = str(item.get("url") or "").strip()
+        if not item_url:
+            continue
+        if _normalize_history_url(item_url) == norm_target:
+            if not prev_title:
+                prev_title = str(item.get("title") or "").strip()
+            continue
+        kept.append(item)
+
+    if clean_title in generic_titles:
+        final_title = prev_title if prev_title not in generic_titles else fallback_title
+    else:
+        final_title = clean_title
+
+    entry = {
+        "title": final_title,
+        "url": raw_url,
+        "ts": str(int(time.time())),
+    }
+    cap = max(1, int(max_items))
+    return [entry, *kept][:cap]
+
+
+def rank_omnibox_suggestions(
+    query: str,
+    *,
+    open_tabs: list[dict[str, Any]] | None = None,
+    bookmarks: list[dict[str, str]] | None = None,
+    history: list[dict[str, str]] | None = None,
+    active_tab_id: int = -1,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Rank open tabs, bookmarks, and recent history for the omnibox autocomplete dropdown."""
+    cap = max(1, int(limit))
+    q = str(query or "").strip().lower()
+    tokens = [tok for tok in q.split() if tok]
+
+    def _strip_scheme(u: str) -> str:
+        low_u = u.lower()
+        for prefix in ("https://", "http://", "file:///"):
+            if low_u.startswith(prefix):
+                return low_u[len(prefix) :]
+        return low_u
+
+    def _score_candidate(
+        title: str,
+        url: str,
+        base_bonus: int,
+    ) -> int:
+        if not tokens:
+            return base_bonus
+        title_low = title.lower()
+        url_low = url.lower()
+        haystack = f"{title_low} {url_low}"
+        if not all(tok in haystack for tok in tokens):
+            return -1
+
+        host = _extract_host(url)
+        host_bare = host[4:] if host.startswith("www.") else host
+        no_scheme = _strip_scheme(url)
+        no_scheme_bare = no_scheme[4:] if no_scheme.startswith("www.") else no_scheme
+
+        score = base_bonus
+        if host == q or host_bare == q:
+            score += 280
+        elif host.startswith(q) or host_bare.startswith(q):
+            score += 240
+        elif q in host:
+            score += 120
+
+        if no_scheme.startswith(q) or no_scheme_bare.startswith(q):
+            score += 200
+        if title_low == q:
+            score += 230
+        elif title_low.startswith(q):
+            score += 190
+        elif q in title_low:
+            score += 95
+        return score
+
+    seen_urls: set[str] = set()
+    candidates: list[dict[str, Any]] = []
+
+    for idx, tab in enumerate(open_tabs or []):
+        if not isinstance(tab, dict):
+            continue
+        if bool(tab.get("pinned")):
+            continue
+        tid = int(tab.get("tab_id", -1))
+        if tid == active_tab_id:
+            continue
+        t_url = str(tab.get("url") or "").strip()
+        if not t_url or t_url == "about:blank":
+            continue
+        t_title = str(tab.get("title") or "").strip() or _extract_host(t_url) or t_url
+        sc = _score_candidate(t_title, t_url, 340 - min(30, idx))
+        if sc < 0:
+            continue
+        norm = _normalize_history_url(t_url)
+        if norm:
+            seen_urls.add(norm)
+        candidates.append(
+            {
+                "kind": "tab",
+                "badge": "탭 전환",
+                "title": t_title,
+                "url": t_url,
+                "tab_id": tid,
+                "incognito": bool(tab.get("incognito", False)),
+                "suspended": bool(tab.get("suspended", False)),
+                "score": sc,
+            }
+        )
+
+    for idx, bm in enumerate(bookmarks or []):
+        if not isinstance(bm, dict):
+            continue
+        b_url = str(bm.get("url") or "").strip()
+        if not b_url or b_url == "about:blank":
+            continue
+        norm = _normalize_history_url(b_url)
+        if norm and norm in seen_urls:
+            continue
+        b_title = str(bm.get("title") or "").strip() or _extract_host(b_url) or b_url
+        sc = _score_candidate(b_title, b_url, 250 - min(40, idx))
+        if sc < 0:
+            continue
+        if norm:
+            seen_urls.add(norm)
+        candidates.append(
+            {
+                "kind": "bookmark",
+                "badge": "★ 즐겨찾기",
+                "title": b_title,
+                "url": b_url,
+                "tab_id": -1,
+                "score": sc,
+            }
+        )
+
+    for idx, hist in enumerate(history or []):
+        if not isinstance(hist, dict):
+            continue
+        h_url = str(hist.get("url") or "").strip()
+        if not h_url or h_url == "about:blank":
+            continue
+        norm = _normalize_history_url(h_url)
+        if norm and norm in seen_urls:
+            continue
+        h_title = str(hist.get("title") or "").strip() or _extract_host(h_url) or h_url
+        sc = _score_candidate(h_title, h_url, 160 - min(70, idx))
+        if sc < 0:
+            continue
+        if norm:
+            seen_urls.add(norm)
+        candidates.append(
+            {
+                "kind": "history",
+                "badge": "🕘 기록",
+                "title": h_title,
+                "url": h_url,
+                "tab_id": -1,
+                "score": sc,
+            }
+        )
+
+    candidates.sort(key=lambda item: int(item.get("score", 0)), reverse=True)
+    return candidates[:cap]
+
+
 def _host_matches_domain_set(host: str, domain_set: frozenset[str]) -> bool:
     if not host:
         return False
